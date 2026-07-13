@@ -1,0 +1,52 @@
+local frame = 0
+local tick = 0
+local nextFetch = 0
+local framePositions = { 0, 271, 543, 814, 1086, 1357, 1629, 1900 }
+local imageWidth = 271
+local cropY = 120
+local cropHeight = 480
+
+local function runUpdate()
+  SKIN:Bang('!CommandMeasure', 'MeasureUpdate', 'Run')
+end
+
+local function loadUsage()
+  local path = SKIN:ReplaceVariables('#@#usage.inc')
+  local file = io.open(path, 'r')
+  if not file then return end
+  for line in file:lines() do
+    local key, value = line:match('^([%w_]+)=(.*)$')
+    if key and value then SKIN:Bang('!SetVariable', key, value) end
+  end
+  file:close()
+  SKIN:Bang('!UpdateMeasure', 'MeasureSessionValue')
+  SKIN:Bang('!UpdateMeasure', 'MeasureWeekValue')
+  SKIN:Bang('!UpdateMeasure', 'MeasureModelValue')
+  SKIN:Bang('!UpdateMeter', '*')
+  SKIN:Bang('!Redraw')
+end
+
+function Initialize()
+  nextFetch = os.time() + 600
+  runUpdate()
+end
+
+function RefreshUsage()
+  nextFetch = os.time() + 600
+  runUpdate()
+end
+
+function Update()
+  frame = (frame + 1) % 8
+  local cropX = framePositions[frame + 1]
+  SKIN:Bang('!SetOption', 'MeterMascot', 'ImageCrop', string.format('%d,%d,%d,%d', cropX, cropY, imageWidth, cropHeight))
+  SKIN:Bang('!UpdateMeter', 'MeterMascot')
+
+  tick = tick + 1
+  if tick % 10 == 0 then loadUsage() end
+  if os.time() >= nextFetch then
+    nextFetch = os.time() + 600
+    runUpdate()
+  end
+  return 0
+end

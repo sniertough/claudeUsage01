@@ -1,15 +1,42 @@
 # Claude Usage for Windows
 
-Dashboard บน Windows สำหรับดู **Claude Code plan usage** (session, weekly และ per-model)
-โดยอ่าน OAuth credential ที่ Claude Code ล็อกอินไว้ในเครื่องนี้ แล้วเรียก endpoint usage
-เดียวกับที่ Claude Code ใช้เอง
+Rainmeter desktop widget สำหรับดู **Claude Code plan usage** (session, weekly และ per-model)
+พร้อมคาปิบาร่าใส่หูฟังที่โยก/กะพริบตาจาก sprite animation 8 เฟรม โดยอ่าน OAuth credential
+ที่ Claude Code ล็อกอินไว้ในเครื่องนี้ แล้วเรียก endpoint usage เดียวกับที่ Claude Code ใช้เอง
 
 โปรเจกต์นี้ตั้งใจเป็น Windows-native implementation ของแนวคิดจาก
 [PanithanNanti/claude-usage-widget](https://github.com/PanithanNanti/claude-usage-widget):
 ไม่มี Übersicht, Homebrew หรือ dependency ของ Node.js และไม่ได้เก็บหรือส่ง token ไปที่อื่น
 นอกจาก Claude endpoint ผ่าน HTTPS
 
-## ใช้ทันที
+## ใช้เป็น desktop widget (แนะนำ)
+
+1. ติดตั้ง [Rainmeter](https://www.rainmeter.net/) และเปิดมันอย่างน้อยหนึ่งครั้ง เพื่อให้สร้าง
+   folder `Documents\Rainmeter\Skins`.
+2. ติดตั้ง skin ที่ repo นี้สร้างให้:
+
+   ```powershell
+   cd E:\ownProj\py\claudeUsage
+   powershell -ExecutionPolicy Bypass -File .\Install-RainmeterWidget.ps1
+   ```
+
+3. Skin จะเปิดเป็นการ์ดเล็กบน desktop: ลากไปวางจอที่ต้องการได้เลย (รวมถึงจอที่ 2/3),
+   คลิก `R` มุมขวาบนเพื่อ refresh ทันที และปล่อยให้ Rainmeter ทำงานใน system tray
+   เพื่อคง widget ไว้
+
+widget จะดึงข้อมูลครั้งแรกเมื่อเปิด และทุก 10 นาทีหลังจากนั้น. ตัวละครเป็น sprite 8 เฟรม
+ที่สลับทุก 100 ms; logic usage ทำงานคนละรอบ จึงไม่ได้ยิง API ตาม animation
+
+> หาก installer หา Rainmeter skin folder ไม่เจอ ให้เปิด Rainmeter หนึ่งครั้งก่อน หรือระบุ
+> path เอง: `.\Install-RainmeterWidget.ps1 -RainmeterSkinsPath 'D:\Rainmeter\Skins'`
+
+### เปลี่ยนเป็นมาสคอตของตัวเอง
+
+แทนไฟล์ `Rainmeter\ClaudeUsage\@Resources\Images\capy-sprite.png` ด้วย PNG transparent
+ขนาด `2172 × 724`: วางตัวละคร 8 ท่าเรียงซ้ายไปขวา (cell กว้างประมาณ 271 px) และให้ตัวละคร
+อยู่ในช่วงแนวตั้งประมาณ y=120..600. ไม่ต้องแก้ usage logic หรือ Lua animation เลย
+
+## เปิดเป็น browser dashboard (ทางเลือก)
 
 1. ติดตั้งและล็อกอิน Claude Code ใน Windows account นี้ก่อน (`claude` แล้วทำตามหน้าจอ หากยังไม่เคยล็อกอิน)
 2. จาก PowerShell ที่โฟลเดอร์โปรเจกต์ รัน:
@@ -18,7 +45,7 @@ Dashboard บน Windows สำหรับดู **Claude Code plan usage** (se
    .\Start-ClaudeUsage.ps1
    ```
 
-3. Browser จะเปิดที่ `http://127.0.0.1:8765/` อัตโนมัติ กดปุ่ม `↻` เพื่อ refresh ทันที
+3. Browser จะเปิดที่ `http://127.0.0.1:8765/` อัตโนมัติ กดปุ่ม refresh เพื่อ refresh ทันที
    และกด `Ctrl+C` ใน PowerShell เพื่อหยุด dashboard
 
 ถ้า execution policy บล็อกเฉพาะการเรียกครั้งแรก ใช้:
@@ -73,12 +100,12 @@ powershell -ExecutionPolicy Bypass -File .\Start-ClaudeUsage.ps1
 ## ข้อจำกัดที่เหลือ
 
 ไม่มีงาน implementation ที่ต้องยกไปให้ Claude ทำต่อแล้ว ตัวที่ต้องเกิดบนเครื่องผู้ใช้จริงมีเพียง
-Claude Code ต้องล็อกอินและบัญชีนั้นต้องมี entitlement usage ให้ endpoint ตอบกลับได้เท่านั้น
-การตอบกลับจริงจึงต้องทดสอบหลังเปิดด้วยบัญชีของคุณ เพราะ credential เป็นความลับและไม่ควรถูก
-คัดลอกเข้ามาใน workspace นี้
+ติดตั้ง Rainmeter (สำหรับ widget), Claude Code ต้องล็อกอิน และบัญชีนั้นต้องมี entitlement usage
+ให้ endpoint ตอบกลับได้เท่านั้น การตอบกลับจริงจึงต้องทดสอบหลังเปิดด้วยบัญชีของคุณ เพราะ
+credential เป็นความลับและไม่ควรถูกคัดลอกเข้ามาใน workspace นี้
 
 ## Credits
 
 แรงบันดาลใจและการค้นพบว่า Claude Code ใช้ OAuth usage endpoint มาจาก
 [PanithanNanti/claude-usage-widget](https://github.com/PanithanNanti/claude-usage-widget).
-โค้ดใน repository นี้เขียนใหม่สำหรับ Windows และ local browser dashboard.
+โค้ดใน repository นี้เขียนใหม่สำหรับ Windows, Rainmeter และ local browser dashboard.
