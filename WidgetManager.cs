@@ -64,6 +64,9 @@ internal static class WidgetManager
         Extract("animation.lua", Path.Combine(ResourceRoot, "animation.lua"), true);
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
+        EnsureSetting("AnimationDelay", "250");
+        EnsureSetting("UsageRefreshSeconds", "30");
+        EnsureSetting("WindowZPosition", "0");
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
         string deployedManager = Path.Combine(ResourceRoot, "ClaudeUsageWidget.exe");
@@ -74,6 +77,16 @@ internal static class WidgetManager
 
         RefreshRainmeter(rainmeter);
         return true;
+    }
+
+    private static void EnsureSetting(string key, string value)
+    {
+        string path = Path.Combine(ResourceRoot, "settings.inc");
+        foreach (string line in File.ReadAllLines(path))
+        {
+            if (line.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase)) return;
+        }
+        File.AppendAllText(path, key + "=" + value + Environment.NewLine);
     }
 
     private static string FindRainmeter()
@@ -100,6 +113,11 @@ internal static class WidgetManager
         return LoadSetting("UsageRefreshSeconds", 30, 30);
     }
 
+    internal static bool LoadPinOnTop()
+    {
+        return LoadSetting("WindowZPosition", 0, -2) == 2;
+    }
+
     private static int LoadSetting(string key, int fallback, int minimum)
     {
         string path = Path.Combine(ResourceRoot, "settings.inc");
@@ -115,10 +133,10 @@ internal static class WidgetManager
         return fallback;
     }
 
-    internal static void SaveSettings(int delay, int refreshSeconds, bool startup)
+    internal static void SaveSettings(int delay, int refreshSeconds, bool startup, bool pinOnTop)
     {
         if (!EnsureInstalled(true)) return;
-        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine);
+        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine + "WindowZPosition=" + (pinOnTop ? "2" : "0") + Environment.NewLine);
         SetStartup(startup);
         string rainmeter = FindRainmeter();
         if (rainmeter != null) RefreshRainmeter(rainmeter);
@@ -169,11 +187,12 @@ internal static class WidgetManager
         private readonly ComboBox speed = new ComboBox();
         private readonly ComboBox refresh = new ComboBox();
         private readonly CheckBox startup = new CheckBox();
+        private readonly CheckBox pinOnTop = new CheckBox();
 
         internal OptionsForm()
         {
             Text = "Claude Usage Widget";
-            ClientSize = new Size(450, 321);
+            ClientSize = new Size(450, 360);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -217,16 +236,23 @@ internal static class WidgetManager
             startup.ForeColor = Color.FromArgb(220, 227, 247);
             startup.BackColor = BackColor;
 
-            Button save = ButtonOf("Save and open", 302, 276, 123, true);
+            pinOnTop.Text = "Pin widget above other windows";
+            pinOnTop.Location = new Point(25, 270);
+            pinOnTop.Size = new Size(350, 24);
+            pinOnTop.Checked = LoadPinOnTop();
+            pinOnTop.ForeColor = Color.FromArgb(220, 227, 247);
+            pinOnTop.BackColor = BackColor;
+
+            Button save = ButtonOf("Save and open", 302, 315, 123, true);
             save.Click += delegate
             {
-                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, ((RefreshChoice)refresh.SelectedItem).Seconds, startup.Checked);
+                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, ((RefreshChoice)refresh.SelectedItem).Seconds, startup.Checked, pinOnTop.Checked);
                 Close();
             };
-            Button cancel = ButtonOf("Close", 205, 276, 84, false);
+            Button cancel = ButtonOf("Close", 205, 315, 84, false);
             cancel.Click += delegate { Close(); };
 
-            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, refreshLabel, refresh, startup, save, cancel });
+            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, refreshLabel, refresh, startup, pinOnTop, save, cancel });
         }
 
         private Label LabelOf(string text, int x, int y, int width, int height, float size, FontStyle style, Color color)
