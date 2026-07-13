@@ -92,23 +92,33 @@ internal static class WidgetManager
 
     internal static int LoadAnimationDelay()
     {
-        string path = Path.Combine(ResourceRoot, "settings.inc");
-        if (!File.Exists(path)) return 250;
-        foreach (string line in File.ReadAllLines(path))
-        {
-            if (line.StartsWith("AnimationDelay=", StringComparison.OrdinalIgnoreCase))
-            {
-                int value;
-                if (int.TryParse(line.Substring("AnimationDelay=".Length), out value) && value >= 100) return value;
-            }
-        }
-        return 250;
+        return LoadSetting("AnimationDelay", 250, 100);
     }
 
-    internal static void SaveSettings(int delay, bool startup)
+    internal static int LoadUsageRefreshSeconds()
+    {
+        return LoadSetting("UsageRefreshSeconds", 30, 30);
+    }
+
+    private static int LoadSetting(string key, int fallback, int minimum)
+    {
+        string path = Path.Combine(ResourceRoot, "settings.inc");
+        if (!File.Exists(path)) return fallback;
+        foreach (string line in File.ReadAllLines(path))
+        {
+            if (line.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                int value;
+                if (int.TryParse(line.Substring((key + "=").Length), out value) && value >= minimum) return value;
+            }
+        }
+        return fallback;
+    }
+
+    internal static void SaveSettings(int delay, int refreshSeconds, bool startup)
     {
         if (!EnsureInstalled(true)) return;
-        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine);
+        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine);
         SetStartup(startup);
         string rainmeter = FindRainmeter();
         if (rainmeter != null) RefreshRainmeter(rainmeter);
@@ -157,12 +167,13 @@ internal static class WidgetManager
     private sealed class OptionsForm : Form
     {
         private readonly ComboBox speed = new ComboBox();
+        private readonly ComboBox refresh = new ComboBox();
         private readonly CheckBox startup = new CheckBox();
 
         internal OptionsForm()
         {
             Text = "Claude Usage Widget";
-            ClientSize = new Size(450, 250);
+            ClientSize = new Size(450, 321);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -172,7 +183,7 @@ internal static class WidgetManager
             Font = new Font("Segoe UI", 9F);
 
             Label title = LabelOf("Claude Usage Widget", 25, 23, 390, 27, 16F, FontStyle.Bold, Color.White);
-            Label copy = LabelOf("The mascot animation runs inside Rainmeter.\nUsage refresh remains capped separately.", 25, 55, 390, 39, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
+            Label copy = LabelOf("The mascot animation runs inside Rainmeter.\nUsage polling is separate and can be rate limited by Claude.", 25, 55, 390, 39, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
             Label speedLabel = LabelOf("Mascot animation", 25, 112, 200, 20, 9F, FontStyle.Bold, Color.White);
             speed.Location = new Point(25, 136);
             speed.Size = new Size(265, 28);
@@ -186,23 +197,36 @@ internal static class WidgetManager
             for (int i = 0; i < speed.Items.Count; i++) if (((SpeedChoice)speed.Items[i]).Delay == saved) selected = i;
             speed.SelectedIndex = selected;
 
+            Label refreshLabel = LabelOf("Usage refresh", 25, 177, 200, 20, 9F, FontStyle.Bold, Color.White);
+            refresh.Location = new Point(25, 201);
+            refresh.Size = new Size(265, 28);
+            refresh.DropDownStyle = ComboBoxStyle.DropDownList;
+            refresh.Items.Add(new RefreshChoice("Every 30 seconds (experimental)", 30));
+            refresh.Items.Add(new RefreshChoice("Every minute", 60));
+            refresh.Items.Add(new RefreshChoice("Every 5 minutes", 300));
+            refresh.Items.Add(new RefreshChoice("Every 10 minutes", 600));
+            int savedRefresh = LoadUsageRefreshSeconds();
+            int refreshSelected = 0;
+            for (int i = 0; i < refresh.Items.Count; i++) if (((RefreshChoice)refresh.Items[i]).Seconds == savedRefresh) refreshSelected = i;
+            refresh.SelectedIndex = refreshSelected;
+
             startup.Text = "Open this widget automatically when I sign in";
-            startup.Location = new Point(25, 176);
+            startup.Location = new Point(25, 241);
             startup.Size = new Size(350, 24);
             startup.Checked = IsStartupEnabled();
             startup.ForeColor = Color.FromArgb(220, 227, 247);
             startup.BackColor = BackColor;
 
-            Button save = ButtonOf("Save and open", 302, 207, 123, true);
+            Button save = ButtonOf("Save and open", 302, 276, 123, true);
             save.Click += delegate
             {
-                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, startup.Checked);
+                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, ((RefreshChoice)refresh.SelectedItem).Seconds, startup.Checked);
                 Close();
             };
-            Button cancel = ButtonOf("Close", 205, 207, 84, false);
+            Button cancel = ButtonOf("Close", 205, 276, 84, false);
             cancel.Click += delegate { Close(); };
 
-            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, startup, save, cancel });
+            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, refreshLabel, refresh, startup, save, cancel });
         }
 
         private Label LabelOf(string text, int x, int y, int width, int height, float size, FontStyle style, Color color)
@@ -221,6 +245,14 @@ internal static class WidgetManager
         internal readonly int Delay;
         private readonly string label;
         internal SpeedChoice(string label, int delay) { this.label = label; Delay = delay; }
+        public override string ToString() { return label; }
+    }
+
+    private sealed class RefreshChoice
+    {
+        internal readonly int Seconds;
+        private readonly string label;
+        internal RefreshChoice(string label, int seconds) { this.label = label; Seconds = seconds; }
         public override string ToString() { return label; }
     }
 }

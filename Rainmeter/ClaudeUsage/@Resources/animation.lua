@@ -7,6 +7,7 @@ local cropY = 120
 local cropHeight = 480
 local animationDelay = 250
 local animationElapsed = 0
+local refreshSeconds = 30
 
 local function runUpdate()
   SKIN:Bang('!CommandMeasure', 'MeasureUpdate', 'Run')
@@ -31,12 +32,14 @@ end
 function Initialize()
   animationDelay = tonumber(SKIN:ReplaceVariables('#AnimationDelay#')) or 250
   if animationDelay < 100 then animationDelay = 100 end
-  nextFetch = os.time() + 600
+  refreshSeconds = tonumber(SKIN:ReplaceVariables('#UsageRefreshSeconds#')) or 30
+  if refreshSeconds < 30 then refreshSeconds = 30 end
+  nextFetch = os.time() + refreshSeconds
   runUpdate()
 end
 
 function RefreshUsage()
-  nextFetch = os.time() + 600
+  nextFetch = os.time() + refreshSeconds
   runUpdate()
 end
 
@@ -53,7 +56,7 @@ function Update()
   tick = tick + 1
   if tick % 10 == 0 then loadUsage() end
   if os.time() >= nextFetch then
-    nextFetch = os.time() + 600
+    nextFetch = os.time() + refreshSeconds
     runUpdate()
   end
   return 0

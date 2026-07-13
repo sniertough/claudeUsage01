@@ -33,7 +33,9 @@ widget จะดึงข้อมูลครั้งแรกเมื่อ�
 
 ปุ่ม `OPTIONS` ที่ด้านล่างของ widget จะเปิด `ClaudeUsageWidget.exe` อีกครั้ง: เลือก
 Sleepy (2 fps), Calm (4 fps / ค่าเริ่มต้น), Lively (6 fps) หรือ Fast (8 fps) ได้ทุกเมื่อ
-และเปลี่ยนการเปิดอัตโนมัติได้โดยไม่ต้องแก้ไฟล์เอง
+และเปลี่ยนการเปิดอัตโนมัติได้โดยไม่ต้องแก้ไฟล์เอง. เลือกรอบ usage ได้ที่ 30 วินาที
+(experimental), 1 นาที, 5 นาที หรือ 10 นาที; ค่าเริ่มต้นปัจจุบันคือ 30 วินาที และเมื่อ
+endpoint ตอบ HTTP 429 widget จะพักตาม backoff แล้วใช้ cache ล่าสุดแทน
 
 > หาก installer หา Rainmeter skin folder ไม่เจอ ให้เปิด Rainmeter หนึ่งครั้งก่อน หรือระบุ
 > path เอง: `.\Install-RainmeterWidget.ps1 -RainmeterSkinsPath 'D:\Rainmeter\Skins'`
