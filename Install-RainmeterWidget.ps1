@@ -15,6 +15,9 @@ New-Item -ItemType Directory -Path $destination -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $source 'ClaudeUsage.ini') -Destination (Join-Path $destination 'ClaudeUsage.ini') -Force
 Copy-Item -LiteralPath (Join-Path $source '@Resources') -Destination (Join-Path $destination '@Resources') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'claude-usage.ps1') -Destination (Join-Path $destination '@Resources\claude-usage.ps1') -Force
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'ClaudeUsageWidget.exe')) {
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'ClaudeUsageWidget.exe') -Destination (Join-Path $destination '@Resources\ClaudeUsageWidget.exe') -Force
+}
 
 $rainmeterExe = @(
   (Join-Path $env:ProgramFiles 'Rainmeter\Rainmeter.exe'),

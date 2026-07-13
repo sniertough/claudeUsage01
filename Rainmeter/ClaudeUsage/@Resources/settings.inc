@@ -1,0 +1,2 @@
+[Variables]
+AnimationDelay=250

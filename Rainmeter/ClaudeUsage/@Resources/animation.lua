@@ -5,6 +5,8 @@ local framePositions = { 0, 271, 543, 814, 1086, 1357, 1629, 1900 }
 local imageWidth = 271
 local cropY = 120
 local cropHeight = 480
+local animationDelay = 250
+local animationElapsed = 0
 
 local function runUpdate()
   SKIN:Bang('!CommandMeasure', 'MeasureUpdate', 'Run')
@@ -27,6 +29,8 @@ local function loadUsage()
 end
 
 function Initialize()
+  animationDelay = tonumber(SKIN:ReplaceVariables('#AnimationDelay#')) or 250
+  if animationDelay < 100 then animationDelay = 100 end
   nextFetch = os.time() + 600
   runUpdate()
 end
@@ -37,10 +41,14 @@ function RefreshUsage()
 end
 
 function Update()
-  frame = (frame + 1) % 8
-  local cropX = framePositions[frame + 1]
-  SKIN:Bang('!SetOption', 'MeterMascot', 'ImageCrop', string.format('%d,%d,%d,%d', cropX, cropY, imageWidth, cropHeight))
-  SKIN:Bang('!UpdateMeter', 'MeterMascot')
+  animationElapsed = animationElapsed + 100
+  if animationElapsed >= animationDelay then
+    animationElapsed = animationElapsed - animationDelay
+    frame = (frame + 1) % 8
+    local cropX = framePositions[frame + 1]
+    SKIN:Bang('!SetOption', 'MeterMascot', 'ImageCrop', string.format('%d,%d,%d,%d', cropX, cropY, imageWidth, cropHeight))
+    SKIN:Bang('!UpdateMeter', 'MeterMascot')
+  end
 
   tick = tick + 1
   if tick % 10 == 0 then loadUsage() end

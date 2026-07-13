@@ -13,7 +13,11 @@ Rainmeter desktop widget สำหรับดู **Claude Code plan usage** (se
 
 1. ติดตั้ง [Rainmeter](https://www.rainmeter.net/) และเปิดมันอย่างน้อยหนึ่งครั้ง เพื่อให้สร้าง
    folder `Documents\Rainmeter\Skins`.
-2. ติดตั้ง skin ที่ repo นี้สร้างให้:
+2. เปิด `ClaudeUsageWidget.exe` แล้วเลือกความเร็ว animation และติ๊ก **Open this widget
+   automatically when I sign in** หากต้องการให้มันกลับมาเองทุกครั้งที่เปิดเครื่อง
+   (ตัว exe จะติดตั้ง skin และเปิดมันให้)
+
+   หรือใช้ PowerShell installer หากต้องการ:
 
    ```powershell
    cd E:\ownProj\py\claudeUsage
@@ -25,7 +29,11 @@ Rainmeter desktop widget สำหรับดู **Claude Code plan usage** (se
    เพื่อคง widget ไว้
 
 widget จะดึงข้อมูลครั้งแรกเมื่อเปิด และทุก 10 นาทีหลังจากนั้น. ตัวละครเป็น sprite 8 เฟรม
-ที่สลับทุก 100 ms; logic usage ทำงานคนละรอบ จึงไม่ได้ยิง API ตาม animation
+โดยค่าเริ่มต้นสลับทุก 250 ms (4 fps); logic usage ทำงานคนละรอบ จึงไม่ได้ยิง API ตาม animation
+
+ปุ่ม `OPTIONS` ที่ด้านล่างของ widget จะเปิด `ClaudeUsageWidget.exe` อีกครั้ง: เลือก
+Sleepy (2 fps), Calm (4 fps / ค่าเริ่มต้น), Lively (6 fps) หรือ Fast (8 fps) ได้ทุกเมื่อ
+และเปลี่ยนการเปิดอัตโนมัติได้โดยไม่ต้องแก้ไฟล์เอง
 
 > หาก installer หา Rainmeter skin folder ไม่เจอ ให้เปิด Rainmeter หนึ่งครั้งก่อน หรือระบุ
 > path เอง: `.\Install-RainmeterWidget.ps1 -RainmeterSkinsPath 'D:\Rainmeter\Skins'`
