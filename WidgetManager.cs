@@ -222,6 +222,8 @@ internal static class WidgetManager
             refresh.DropDownStyle = ComboBoxStyle.DropDownList;
             refresh.Items.Add(new RefreshChoice("Every 30 seconds (experimental)", 30));
             refresh.Items.Add(new RefreshChoice("Every minute", 60));
+            refresh.Items.Add(new RefreshChoice("Every 2 minutes", 120));
+            refresh.Items.Add(new RefreshChoice("Every 3 minutes", 180));
             refresh.Items.Add(new RefreshChoice("Every 5 minutes", 300));
             refresh.Items.Add(new RefreshChoice("Every 10 minutes", 600));
             int savedRefresh = LoadUsageRefreshSeconds();
