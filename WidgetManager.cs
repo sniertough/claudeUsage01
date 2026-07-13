@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
 
 internal static class WidgetManager
@@ -144,6 +145,11 @@ internal static class WidgetManager
 
     private static void RefreshRainmeter(string executable)
     {
+        if (Process.GetProcessesByName("Rainmeter").Length == 0)
+        {
+            Process.Start(new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true });
+            Thread.Sleep(800);
+        }
         Process.Start(new ProcessStartInfo(executable, "!RefreshApp") { UseShellExecute = false, CreateNoWindow = true });
         Process.Start(new ProcessStartInfo(executable, "!ActivateConfig \"ClaudeUsage\" \"ClaudeUsage.ini\"") { UseShellExecute = false, CreateNoWindow = true });
     }
