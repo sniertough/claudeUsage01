@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Claude Usage</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <section class="usage-card" aria-labelledby="page-title">
+        <header>
+          <div class="heading"><span class="spark" aria-hidden="true">&#10022;</span><div><p class="eyebrow">LOCAL CLAUDE CODE</p><h1 id="page-title">Claude Usage</h1></div></div>
+          <div class="actions"><span id="plan" class="plan">Claude</span><button id="refresh" type="button" aria-label="Refresh usage now">&#8635;</button></div>
+        </header>
+        <div id="notice" class="notice" hidden role="status"></div>
+        <section id="limits" class="limits" aria-live="polite"><div class="loading">Loading usage...</div></section>
+        <footer><span id="updated">Waiting for data</span><span class="live-dot"><i id="dot"></i><span id="state">Connecting</span></span></footer>
+      </section>
+      <p class="privacy">Your OAuth token stays on this PC. This page only talks to its local dashboard.</p>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

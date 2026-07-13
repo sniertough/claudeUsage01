@@ -1,0 +1,6 @@
+# Runtime data and local configuration
+.claude-usage/
+
+# PowerShell editor and build artifacts
+*.ps1.user
+*.bak
