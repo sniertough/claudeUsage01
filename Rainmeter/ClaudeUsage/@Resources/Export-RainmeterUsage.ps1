@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $true)][string]$SourceScript,
-  [Parameter(Mandatory = $true)][string]$OutputPath
+  [Parameter(Mandatory = $true)][string]$OutputPath,
+  [int]$AutoStartSession = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,63 @@ function Write-Include([hashtable]$Values) {
   Move-Item -LiteralPath $temp -Destination $OutputPath -Force
 }
 
+function Read-LocalJson([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  try { return Get-Content -LiteralPath $Path -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { return $null }
+}
+
+function Write-LocalJson([string]$Path, $Value) {
+  $temp = "$Path.$([Guid]::NewGuid().ToString('N')).tmp"
+  try {
+    $Value | ConvertTo-Json -Compress | Set-Content -LiteralPath $temp -Encoding UTF8
+    Move-Item -LiteralPath $temp -Destination $Path -Force
+  } finally {
+    if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+function Start-SessionAfterReset($Session, [string]$Status) {
+  $stateDir = if ($env:CLAUDE_USAGE_STATE_DIR) { $env:CLAUDE_USAGE_STATE_DIR } else { Join-Path $HOME '.claude-usage' }
+  $statePath = Join-Path $stateDir 'widget-auto-start.json'
+  if ($AutoStartSession -ne 1) {
+    Remove-Item -LiteralPath $statePath -Force -ErrorAction SilentlyContinue
+    return $null
+  }
+  if ($Status -ne 'live' -or -not $Session -or -not $Session.resets_at) { return $null }
+
+  try { $resetAt = [DateTimeOffset]::Parse([string]$Session.resets_at).ToUniversalTime() } catch { return $null }
+  New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
+  $state = Read-LocalJson $statePath
+  $now = [DateTimeOffset]::UtcNow
+  $armedAt = $null
+  if ($state -and $state.armed_reset_at) {
+    try { $armedAt = [DateTimeOffset]::Parse([string]$state.armed_reset_at).ToUniversalTime() } catch { $armedAt = $null }
+  }
+
+  # Only start a fresh session after a reset we observed beforehand. If the user has
+  # already used the new session, leave it alone instead of adding another request.
+  if ($armedAt -and $now -ge $armedAt -and [string]$state.triggered_reset_at -ne $armedAt.ToString('o')) {
+    $percent = 100
+    try { $percent = [double]$Session.percent } catch {}
+    if ($percent -le 0.1) {
+      $claude = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
+      if ($claude -and $claude.Source) {
+        Start-Process -FilePath $claude.Source -ArgumentList '-p --max-turns 1 "Reply with exactly: READY"' -WindowStyle Hidden
+        Write-LocalJson $statePath ([ordered]@{ armed_reset_at = $armedAt.ToString('o'); triggered_reset_at = $armedAt.ToString('o'); triggered_at = $now.ToString('o') })
+        return 'Session starter sent'
+      }
+      return 'Auto-start needs Claude Code on PATH'
+    }
+    Write-LocalJson $statePath ([ordered]@{ armed_reset_at = $armedAt.ToString('o'); triggered_reset_at = $armedAt.ToString('o'); skipped_at = $now.ToString('o') })
+    return 'New session already used'
+  }
+
+  if ($resetAt -gt $now -and (-not $armedAt -or $armedAt.ToString('o') -ne $resetAt.ToString('o'))) {
+    Write-LocalJson $statePath ([ordered]@{ armed_reset_at = $resetAt.ToString('o') })
+  }
+  return $null
+}
+
 try {
   $raw = & $SourceScript -Json -Force
   $data = $raw | ConvertFrom-Json -ErrorAction Stop
@@ -43,8 +101,9 @@ try {
   $week = @($rows | Where-Object { $_.kind -eq 'weekly_all' }) | Select-Object -First 1
   $model = @($rows | Where-Object { $_.kind -eq 'weekly_scoped' }) | Select-Object -First 1
   $status = [string]$data._status
+  $autoStartResult = Start-SessionAfterReset $session $status
   $statusLabel = if ($status -eq 'live') { 'LIVE' } elseif ($status -eq 'stale') { 'CACHED' } else { 'ACTION NEEDED' }
-  $statusText = if ($status -eq 'live') { "Updated $((Get-Date).ToString('h:mm tt'))" } elseif ($data._error -eq 'no_token') { 'Sign in with Claude Code, then refresh' } elseif ($data._error -eq 'auth') { 'Open Claude Code to refresh your session' } elseif ($data._error -eq 'rate_limit') { 'Rate limited; showing cached data' } else { 'Could not refresh; showing cached data' }
+  $statusText = if ($autoStartResult) { $autoStartResult } elseif ($status -eq 'live') { "Updated $((Get-Date).ToString('h:mm tt'))" } elseif ($data._error -eq 'no_token') { 'Sign in with Claude Code, then refresh' } elseif ($data._error -eq 'auth') { 'Open Claude Code to refresh your session' } elseif ($data._error -eq 'rate_limit') { 'Rate limited; showing cached data' } else { 'Could not refresh; showing cached data' }
   Write-Include @{
     Plan = if ($data._plan) { [string]$data._plan } else { 'Claude' }
     Status = $statusLabel

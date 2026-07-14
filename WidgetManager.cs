@@ -67,6 +67,7 @@ internal static class WidgetManager
         EnsureSetting("AnimationDelay", "250");
         EnsureSetting("UsageRefreshSeconds", "30");
         EnsureSetting("WindowZPosition", "0");
+        EnsureSetting("AutoStartSession", "0");
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
         string deployedManager = Path.Combine(ResourceRoot, "ClaudeUsageWidget.exe");
@@ -118,6 +119,11 @@ internal static class WidgetManager
         return LoadSetting("WindowZPosition", 0, -2) == 2;
     }
 
+    internal static bool LoadAutoStartSession()
+    {
+        return LoadSetting("AutoStartSession", 0, 0) == 1;
+    }
+
     private static int LoadSetting(string key, int fallback, int minimum)
     {
         string path = Path.Combine(ResourceRoot, "settings.inc");
@@ -133,10 +139,10 @@ internal static class WidgetManager
         return fallback;
     }
 
-    internal static void SaveSettings(int delay, int refreshSeconds, bool startup, bool pinOnTop)
+    internal static void SaveSettings(int delay, int refreshSeconds, bool startup, bool pinOnTop, bool autoStartSession)
     {
         if (!EnsureInstalled(true)) return;
-        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine + "WindowZPosition=" + (pinOnTop ? "2" : "0") + Environment.NewLine);
+        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine + "WindowZPosition=" + (pinOnTop ? "2" : "0") + Environment.NewLine + "AutoStartSession=" + (autoStartSession ? "1" : "0") + Environment.NewLine);
         SetStartup(startup);
         string rainmeter = FindRainmeter();
         if (rainmeter != null) RefreshRainmeter(rainmeter);
@@ -188,11 +194,12 @@ internal static class WidgetManager
         private readonly ComboBox refresh = new ComboBox();
         private readonly CheckBox startup = new CheckBox();
         private readonly CheckBox pinOnTop = new CheckBox();
+        private readonly CheckBox autoStartSession = new CheckBox();
 
         internal OptionsForm()
         {
             Text = "Claude Usage Widget";
-            ClientSize = new Size(450, 360);
+            ClientSize = new Size(450, 400);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -245,16 +252,25 @@ internal static class WidgetManager
             pinOnTop.ForeColor = Color.FromArgb(220, 227, 247);
             pinOnTop.BackColor = BackColor;
 
-            Button save = ButtonOf("Save and open", 302, 315, 123, true);
+            autoStartSession.Text = "After a 5-hour reset, start a tiny Claude Code session (uses quota)";
+            autoStartSession.Location = new Point(25, 299);
+            autoStartSession.Size = new Size(405, 38);
+            autoStartSession.Checked = LoadAutoStartSession();
+            autoStartSession.ForeColor = Color.FromArgb(255, 210, 170);
+            autoStartSession.BackColor = BackColor;
+
+            Label autoStartHint = LabelOf("Runs once per detected reset only when the new session is still unused.", 43, 330, 375, 18, 8F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
+
+            Button save = ButtonOf("Save and open", 302, 358, 123, true);
             save.Click += delegate
             {
-                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, ((RefreshChoice)refresh.SelectedItem).Seconds, startup.Checked, pinOnTop.Checked);
+                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, ((RefreshChoice)refresh.SelectedItem).Seconds, startup.Checked, pinOnTop.Checked, autoStartSession.Checked);
                 Close();
             };
-            Button cancel = ButtonOf("Close", 205, 315, 84, false);
+            Button cancel = ButtonOf("Close", 205, 358, 84, false);
             cancel.Click += delegate { Close(); };
 
-            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, refreshLabel, refresh, startup, pinOnTop, save, cancel });
+            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, refreshLabel, refresh, startup, pinOnTop, autoStartSession, autoStartHint, save, cancel });
         }
 
         private Label LabelOf(string text, int x, int y, int width, int height, float size, FontStyle style, Color color)
