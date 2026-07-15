@@ -58,9 +58,7 @@ function Start-SessionAfterReset($Session, [string]$Status) {
     Remove-Item -LiteralPath $statePath -Force -ErrorAction SilentlyContinue
     return $null
   }
-  if ($Status -ne 'live' -or -not $Session -or -not $Session.resets_at) { return $null }
-
-  try { $resetAt = [DateTimeOffset]::Parse([string]$Session.resets_at).ToUniversalTime() } catch { return $null }
+  if ($Status -ne 'live' -or -not $Session) { return $null }
   New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
   $state = Read-LocalJson $statePath
   $now = [DateTimeOffset]::UtcNow
@@ -76,8 +74,15 @@ function Start-SessionAfterReset($Session, [string]$Status) {
     try { $percent = [double]$Session.percent } catch {}
     if ($percent -le 0.1) {
       $claude = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
-      if ($claude -and $claude.Source) {
-        Start-Process -FilePath $claude.Source -ArgumentList '-p --max-turns 1 "Reply with exactly: READY"' -WindowStyle Hidden
+      $claudePath = if ($claude) { if ($claude.Path) { $claude.Path } else { $claude.Source } } else { $null }
+      if ($claudePath) {
+        $arguments = '-p --max-turns 1 "Reply with exactly: READY"'
+        if ([IO.Path]::GetExtension($claudePath) -ieq '.ps1') {
+          $launcher = (Get-Command powershell.exe -ErrorAction Stop).Source
+          Start-Process -FilePath $launcher -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $claudePath + '" ' + $arguments) -WindowStyle Hidden
+        } else {
+          Start-Process -FilePath $claudePath -ArgumentList $arguments -WindowStyle Hidden
+        }
         Write-LocalJson $statePath ([ordered]@{ armed_reset_at = $armedAt.ToString('o'); triggered_reset_at = $armedAt.ToString('o'); triggered_at = $now.ToString('o') })
         return 'Session starter sent'
       }
@@ -87,6 +92,8 @@ function Start-SessionAfterReset($Session, [string]$Status) {
     return 'New session already used'
   }
 
+  if (-not $Session.resets_at) { return $null }
+  try { $resetAt = [DateTimeOffset]::Parse([string]$Session.resets_at).ToUniversalTime() } catch { return $null }
   if ($resetAt -gt $now -and (-not $armedAt -or $armedAt.ToString('o') -ne $resetAt.ToString('o'))) {
     Write-LocalJson $statePath ([ordered]@{ armed_reset_at = $resetAt.ToString('o') })
   }
