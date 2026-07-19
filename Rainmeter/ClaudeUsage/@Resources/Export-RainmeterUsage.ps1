@@ -75,6 +75,12 @@ function Start-SessionAfterReset($Session, [string]$Status) {
     if ($percent -le 0.1) {
       $claude = Get-Command claude -ErrorAction SilentlyContinue | Select-Object -First 1
       $claudePath = if ($claude) { if ($claude.Path) { $claude.Path } else { $claude.Source } } else { $null }
+      if (-not $claudePath) {
+        $npmClaudePs1 = Join-Path $env:APPDATA 'npm\claude.ps1'
+        $npmClaudeCmd = Join-Path $env:APPDATA 'npm\claude.cmd'
+        if (Test-Path -LiteralPath $npmClaudePs1) { $claudePath = $npmClaudePs1 }
+        elseif (Test-Path -LiteralPath $npmClaudeCmd) { $claudePath = $npmClaudeCmd }
+      }
       if ($claudePath) {
         $arguments = '-p --max-turns 1 "Reply with exactly: READY"'
         if ([IO.Path]::GetExtension($claudePath) -ieq '.ps1') {

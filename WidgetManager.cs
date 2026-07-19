@@ -21,6 +21,7 @@ internal static class WidgetManager
         if (startup)
         {
             EnsureInstalled(false);
+            StartAutoTriggerMonitor();
             return;
         }
 
@@ -61,6 +62,7 @@ internal static class WidgetManager
         Directory.CreateDirectory(ResourceRoot);
         Extract("ClaudeUsage.ini", Path.Combine(SkinRoot, IniName), true);
         Extract("Export-RainmeterUsage.ps1", Path.Combine(ResourceRoot, "Export-RainmeterUsage.ps1"), true);
+        Extract("AutoTriggerMonitor.ps1", Path.Combine(ResourceRoot, "AutoTriggerMonitor.ps1"), true);
         Extract("animation.lua", Path.Combine(ResourceRoot, "animation.lua"), true);
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
@@ -144,6 +146,7 @@ internal static class WidgetManager
         if (!EnsureInstalled(true)) return;
         File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine + "WindowZPosition=" + (pinOnTop ? "2" : "0") + Environment.NewLine + "AutoStartSession=" + (autoStartSession ? "1" : "0") + Environment.NewLine);
         SetStartup(startup);
+        if (autoStartSession) StartAutoTriggerMonitor();
         string rainmeter = FindRainmeter();
         if (rainmeter != null) RefreshRainmeter(rainmeter);
     }
@@ -175,6 +178,17 @@ internal static class WidgetManager
         shortcutType.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, new object[] { "--startup" });
         shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(Application.ExecutablePath) });
         shortcutType.InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+    }
+
+    private static void StartAutoTriggerMonitor()
+    {
+        if (!LoadAutoStartSession()) return;
+        string monitor = Path.Combine(ResourceRoot, "AutoTriggerMonitor.ps1");
+        if (!File.Exists(monitor)) return;
+        string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (!File.Exists(powershell)) powershell = "powershell.exe";
+        string arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + monitor + "\" -ResourceRoot \"" + ResourceRoot + "\"";
+        Process.Start(new ProcessStartInfo(powershell, arguments) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden });
     }
 
     private static void RefreshRainmeter(string executable)
