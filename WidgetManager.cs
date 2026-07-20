@@ -63,6 +63,7 @@ internal static class WidgetManager
         Extract("ClaudeUsage.ini", Path.Combine(SkinRoot, IniName), true);
         Extract("Export-RainmeterUsage.ps1", Path.Combine(ResourceRoot, "Export-RainmeterUsage.ps1"), true);
         Extract("AutoTriggerMonitor.ps1", Path.Combine(ResourceRoot, "AutoTriggerMonitor.ps1"), true);
+        Extract("codex-usage.ps1", Path.Combine(ResourceRoot, "codex-usage.ps1"), true);
         Extract("animation.lua", Path.Combine(ResourceRoot, "animation.lua"), true);
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
@@ -212,7 +213,7 @@ internal static class WidgetManager
 
         internal OptionsForm()
         {
-            Text = "Claude Usage Widget";
+            Text = "AI Usage Widget";
             ClientSize = new Size(450, 400);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -222,8 +223,8 @@ internal static class WidgetManager
             ForeColor = Color.FromArgb(245, 247, 252);
             Font = new Font("Segoe UI", 9F);
 
-            Label title = LabelOf("Claude Usage Widget", 25, 23, 390, 27, 16F, FontStyle.Bold, Color.White);
-            Label copy = LabelOf("The mascot animation runs inside Rainmeter.\nUsage polling is separate and can be rate limited by Claude.", 25, 55, 390, 39, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
+            Label title = LabelOf("Claude + Codex Usage Widget", 25, 23, 390, 27, 16F, FontStyle.Bold, Color.White);
+            Label copy = LabelOf("Claude requests are cached to avoid throttling.\nCodex limits come from the local official app-server.", 25, 55, 390, 39, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
             Label speedLabel = LabelOf("Mascot animation", 25, 112, 200, 20, 9F, FontStyle.Bold, Color.White);
             speed.Location = new Point(25, 136);
             speed.Size = new Size(265, 28);

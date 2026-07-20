@@ -25,6 +25,8 @@ local function loadUsage()
   SKIN:Bang('!UpdateMeasure', 'MeasureSessionValue')
   SKIN:Bang('!UpdateMeasure', 'MeasureWeekValue')
   SKIN:Bang('!UpdateMeasure', 'MeasureModelValue')
+  SKIN:Bang('!UpdateMeasure', 'MeasureCodexPrimaryValue')
+  SKIN:Bang('!UpdateMeasure', 'MeasureCodexSecondaryValue')
   SKIN:Bang('!UpdateMeter', '*')
   SKIN:Bang('!Redraw')
 end
