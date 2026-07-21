@@ -8,9 +8,21 @@ local cropHeight = 480
 local animationDelay = 250
 local animationElapsed = 0
 local refreshSeconds = 30
+local lastCountdown = -1
 
 local function runUpdate()
   SKIN:Bang('!CommandMeasure', 'MeasureUpdate', 'Run')
+end
+
+local function updateCountdown()
+  local remaining = math.max(0, nextFetch - os.time())
+  if remaining == lastCountdown then return end
+  lastCountdown = remaining
+  local minutes = math.floor(remaining / 60)
+  local seconds = remaining % 60
+  SKIN:Bang('!SetOption', 'MeterNextUpdate', 'Text', string.format('NEXT %d:%02d', minutes, seconds))
+  SKIN:Bang('!UpdateMeter', 'MeterNextUpdate')
+  SKIN:Bang('!Redraw')
 end
 
 local function loadUsage()
@@ -37,11 +49,15 @@ function Initialize()
   refreshSeconds = tonumber(SKIN:ReplaceVariables('#UsageRefreshSeconds#')) or 30
   if refreshSeconds < 30 then refreshSeconds = 30 end
   nextFetch = os.time() + refreshSeconds
+  lastCountdown = -1
+  updateCountdown()
   runUpdate()
 end
 
 function RefreshUsage()
   nextFetch = os.time() + refreshSeconds
+  lastCountdown = -1
+  updateCountdown()
   runUpdate()
 end
 
@@ -59,7 +75,9 @@ function Update()
   if tick % 10 == 0 then loadUsage() end
   if os.time() >= nextFetch then
     nextFetch = os.time() + refreshSeconds
+    lastCountdown = -1
     runUpdate()
   end
+  updateCountdown()
   return 0
 end
