@@ -67,12 +67,23 @@ internal static class WidgetManager
         Extract("animation.lua", Path.Combine(ResourceRoot, "animation.lua"), true);
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
-        EnsureSetting("AnimationDelay", "250");
+        EnsureSetting("AnimationDelay", "500");
         EnsureSetting("UsageRefreshSeconds", "30");
         EnsureSetting("WindowZPosition", "0");
         EnsureSetting("AutoStartSession", "0");
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
+        string[] storyImages = new string[]
+        {
+            "01-capy-music.png", "02-capy-coffee.png", "03-capy-meets-duck.png", "04-capy-duck-dance.png",
+            "05-kitten-bunny-meet.png", "06-kitten-bunny-mix.png", "07-kitten-bunny-shape.png", "08-kitten-bunny-cookies.png",
+            "09-penguin-otter-rain.png", "10-penguin-otter-fold.png", "11-penguin-otter-boat.png", "12-penguin-otter-rainbow.png",
+            "13-dragon-fox-meet.png", "14-dragon-fox-fireflies.png", "15-dragon-fox-stars.png", "16-dragon-fox-sleep.png"
+        };
+        foreach (string storyImage in storyImages)
+        {
+            Extract(storyImage, Path.Combine(ResourceRoot, "Images", "Story", storyImage), true);
+        }
         string deployedManager = Path.Combine(ResourceRoot, "ClaudeUsageWidget.exe");
         if (!string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(deployedManager), StringComparison.OrdinalIgnoreCase))
         {
@@ -109,7 +120,7 @@ internal static class WidgetManager
 
     internal static int LoadAnimationDelay()
     {
-        return LoadSetting("AnimationDelay", 250, 100);
+        return LoadSetting("AnimationDelay", 500, 100);
     }
 
     internal static int LoadUsageRefreshSeconds()
@@ -225,16 +236,16 @@ internal static class WidgetManager
 
             Label title = LabelOf("Claude + Codex Usage Widget", 25, 23, 390, 27, 16F, FontStyle.Bold, Color.White);
             Label copy = LabelOf("Claude requests are cached to avoid throttling.\nCodex limits come from the local official app-server.", 25, 55, 390, 39, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
-            Label speedLabel = LabelOf("Mascot animation", 25, 112, 200, 20, 9F, FontStyle.Bold, Color.White);
+            Label speedLabel = LabelOf("Cartoon story length", 25, 112, 200, 20, 9F, FontStyle.Bold, Color.White);
             speed.Location = new Point(25, 136);
             speed.Size = new Size(265, 28);
             speed.DropDownStyle = ComboBoxStyle.DropDownList;
-            speed.Items.Add(new SpeedChoice("Sleepy - 2 fps", 500));
-            speed.Items.Add(new SpeedChoice("Calm - 4 fps (recommended)", 250));
-            speed.Items.Add(new SpeedChoice("Lively - 6 fps", 167));
-            speed.Items.Add(new SpeedChoice("Fast - 8 fps", 125));
+            speed.Items.Add(new SpeedChoice("Full story - about 5 minutes (recommended)", 500));
+            speed.Items.Add(new SpeedChoice("Relaxed story - about 3 minutes", 300));
+            speed.Items.Add(new SpeedChoice("Short story - about 2 minutes", 200));
+            speed.Items.Add(new SpeedChoice("Fast preview - about 75 seconds", 125));
             int saved = LoadAnimationDelay();
-            int selected = 1;
+            int selected = 0;
             for (int i = 0; i < speed.Items.Count; i++) if (((SpeedChoice)speed.Items[i]).Delay == saved) selected = i;
             speed.SelectedIndex = selected;
 
