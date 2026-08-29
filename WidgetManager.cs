@@ -65,12 +65,20 @@ internal static class WidgetManager
         Extract("AutoTriggerMonitor.ps1", Path.Combine(ResourceRoot, "AutoTriggerMonitor.ps1"), true);
         Extract("codex-usage.ps1", Path.Combine(ResourceRoot, "codex-usage.ps1"), true);
         Extract("animation.lua", Path.Combine(ResourceRoot, "animation.lua"), true);
+        Extract("reminder-engine.lua", Path.Combine(ResourceRoot, "reminder-engine.lua"), true);
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
+        Extract("reminder-state.inc", Path.Combine(ResourceRoot, "reminder-state.inc"), false);
         EnsureSetting("AnimationDelay", "500");
         EnsureSetting("UsageRefreshSeconds", "30");
         EnsureSetting("WindowZPosition", "0");
         EnsureSetting("AutoStartSession", "0");
+        EnsureSetting("BreakRemindersEnabled", "1");
+        EnsureSetting("EyeIntervalMinutes", "20");
+        EnsureSetting("EyeBreakSeconds", "20");
+        EnsureSetting("StretchIntervalMinutes", "60");
+        EnsureSetting("ReminderLanguage", "th");
+        EnsureSetting("FocusDurationMinutes", "60");
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
         string[] storyImages = new string[]
@@ -120,45 +128,35 @@ internal static class WidgetManager
 
     internal static int LoadAnimationDelay()
     {
-        return LoadSetting("AnimationDelay", 500, 100);
+        return LoadSettings().AnimationDelay;
     }
 
     internal static int LoadUsageRefreshSeconds()
     {
-        return LoadSetting("UsageRefreshSeconds", 30, 30);
+        return LoadSettings().UsageRefreshSeconds;
     }
 
     internal static bool LoadPinOnTop()
     {
-        return LoadSetting("WindowZPosition", 0, -2) == 2;
+        return LoadSettings().PinOnTop;
     }
 
     internal static bool LoadAutoStartSession()
     {
-        return LoadSetting("AutoStartSession", 0, 0) == 1;
+        return LoadSettings().AutoStartSession;
     }
 
-    private static int LoadSetting(string key, int fallback, int minimum)
+    private static WidgetSettingsData LoadSettings()
     {
-        string path = Path.Combine(ResourceRoot, "settings.inc");
-        if (!File.Exists(path)) return fallback;
-        foreach (string line in File.ReadAllLines(path))
-        {
-            if (line.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase))
-            {
-                int value;
-                if (int.TryParse(line.Substring((key + "=").Length), out value) && value >= minimum) return value;
-            }
-        }
-        return fallback;
+        return WidgetSettingsStore.Load(Path.Combine(ResourceRoot, "settings.inc"));
     }
 
-    internal static void SaveSettings(int delay, int refreshSeconds, bool startup, bool pinOnTop, bool autoStartSession)
+    internal static void SaveSettings(WidgetSettingsData settings, bool startup)
     {
         if (!EnsureInstalled(true)) return;
-        File.WriteAllText(Path.Combine(ResourceRoot, "settings.inc"), "[Variables]" + Environment.NewLine + "AnimationDelay=" + delay + Environment.NewLine + "UsageRefreshSeconds=" + refreshSeconds + Environment.NewLine + "WindowZPosition=" + (pinOnTop ? "2" : "0") + Environment.NewLine + "AutoStartSession=" + (autoStartSession ? "1" : "0") + Environment.NewLine);
+        WidgetSettingsStore.Save(Path.Combine(ResourceRoot, "settings.inc"), settings);
         SetStartup(startup);
-        if (autoStartSession) StartAutoTriggerMonitor();
+        if (settings.AutoStartSession) StartAutoTriggerMonitor();
         string rainmeter = FindRainmeter();
         if (rainmeter != null) RefreshRainmeter(rainmeter);
     }
@@ -216,16 +214,24 @@ internal static class WidgetManager
 
     private sealed class OptionsForm : Form
     {
-        private readonly ComboBox speed = new ComboBox();
-        private readonly ComboBox refresh = new ComboBox();
-        private readonly CheckBox startup = new CheckBox();
-        private readonly CheckBox pinOnTop = new CheckBox();
-        private readonly CheckBox autoStartSession = new CheckBox();
+        private readonly ComboBox speed = DropDown();
+        private readonly ComboBox refresh = DropDown();
+        private readonly ComboBox eyeInterval = DropDown();
+        private readonly ComboBox eyeDuration = DropDown();
+        private readonly ComboBox stretchInterval = DropDown();
+        private readonly ComboBox language = DropDown();
+        private readonly ComboBox focusDuration = DropDown();
+        private readonly CheckBox startup = CheckBoxOf("Open this widget automatically when I sign in");
+        private readonly CheckBox pinOnTop = CheckBoxOf("Pin widget above other windows");
+        private readonly CheckBox autoStartSession = CheckBoxOf("After a 5-hour reset, start a tiny Claude Code session (uses quota)");
+        private readonly CheckBox remindersEnabled = CheckBoxOf("Enable gentle break reminders inside the widget");
+        private readonly WidgetSettingsData loaded;
 
         internal OptionsForm()
         {
+            loaded = LoadSettings();
             Text = "AI Usage Widget";
-            ClientSize = new Size(450, 400);
+            ClientSize = new Size(500, 500);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -234,69 +240,139 @@ internal static class WidgetManager
             ForeColor = Color.FromArgb(245, 247, 252);
             Font = new Font("Segoe UI", 9F);
 
-            Label title = LabelOf("Claude + Codex Usage Widget", 25, 23, 390, 27, 16F, FontStyle.Bold, Color.White);
-            Label copy = LabelOf("Claude requests are cached to avoid throttling.\nCodex limits come from the local official app-server.", 25, 55, 390, 39, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
-            Label speedLabel = LabelOf("Cartoon story length", 25, 112, 200, 20, 9F, FontStyle.Bold, Color.White);
-            speed.Location = new Point(25, 136);
-            speed.Size = new Size(265, 28);
-            speed.DropDownStyle = ComboBoxStyle.DropDownList;
+            Label title = LabelOf("Claude + Codex Usage Widget", 22, 18, 440, 28, 16F, FontStyle.Bold, Color.White);
+            Label copy = LabelOf("Usage, the five-minute cartoon story, and local break reminders in one desktop widget.", 22, 49, 450, 22, 9F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
+
+            TabControl tabs = new TabControl { Location = new Point(20, 82), Size = new Size(460, 348) };
+            TabPage widgetTab = Tab("Widget");
+            TabPage reminderTab = Tab("Break reminders");
+            TabPage automationTab = Tab("Automation");
+            BuildWidgetTab(widgetTab);
+            BuildReminderTab(reminderTab);
+            BuildAutomationTab(automationTab);
+            tabs.TabPages.AddRange(new TabPage[] { widgetTab, reminderTab, automationTab });
+
+            Button save = ButtonOf("Save and open", 352, 452, 126, true);
+            save.Click += delegate
+            {
+                WidgetSettingsData value = new WidgetSettingsData
+                {
+                    AnimationDelay = ((SpeedChoice)speed.SelectedItem).Delay,
+                    UsageRefreshSeconds = ((RefreshChoice)refresh.SelectedItem).Seconds,
+                    PinOnTop = pinOnTop.Checked,
+                    AutoStartSession = autoStartSession.Checked,
+                    BreakRemindersEnabled = remindersEnabled.Checked,
+                    EyeIntervalMinutes = ((IntChoice)eyeInterval.SelectedItem).Value,
+                    EyeBreakSeconds = ((IntChoice)eyeDuration.SelectedItem).Value,
+                    StretchIntervalMinutes = ((IntChoice)stretchInterval.SelectedItem).Value,
+                    ReminderLanguage = ((LanguageChoice)language.SelectedItem).Code,
+                    FocusDurationMinutes = ((IntChoice)focusDuration.SelectedItem).Value
+                };
+                SaveSettings(value, startup.Checked);
+                Close();
+            };
+            Button cancel = ButtonOf("Close", 256, 452, 84, false);
+            cancel.Click += delegate { Close(); };
+
+            Controls.AddRange(new Control[] { title, copy, tabs, save, cancel });
+        }
+
+        private void BuildWidgetTab(TabPage page)
+        {
+            Label speedLabel = PageLabel(page, "Cartoon story length", 20, 24, 200, FontStyle.Bold);
+            speed.Location = new Point(20, 48);
+            speed.Size = new Size(390, 28);
             speed.Items.Add(new SpeedChoice("Full story - about 5 minutes (recommended)", 500));
             speed.Items.Add(new SpeedChoice("Relaxed story - about 3 minutes", 300));
             speed.Items.Add(new SpeedChoice("Short story - about 2 minutes", 200));
             speed.Items.Add(new SpeedChoice("Fast preview - about 75 seconds", 125));
-            int saved = LoadAnimationDelay();
-            int selected = 0;
-            for (int i = 0; i < speed.Items.Count; i++) if (((SpeedChoice)speed.Items[i]).Delay == saved) selected = i;
-            speed.SelectedIndex = selected;
+            SelectSpeed(loaded.AnimationDelay);
 
-            Label refreshLabel = LabelOf("Usage refresh", 25, 177, 200, 20, 9F, FontStyle.Bold, Color.White);
-            refresh.Location = new Point(25, 201);
-            refresh.Size = new Size(265, 28);
-            refresh.DropDownStyle = ComboBoxStyle.DropDownList;
+            Label refreshLabel = PageLabel(page, "Usage refresh", 20, 94, 200, FontStyle.Bold);
+            refresh.Location = new Point(20, 118);
+            refresh.Size = new Size(390, 28);
             refresh.Items.Add(new RefreshChoice("Every 30 seconds (experimental)", 30));
             refresh.Items.Add(new RefreshChoice("Every minute", 60));
             refresh.Items.Add(new RefreshChoice("Every 2 minutes", 120));
             refresh.Items.Add(new RefreshChoice("Every 3 minutes", 180));
             refresh.Items.Add(new RefreshChoice("Every 5 minutes", 300));
             refresh.Items.Add(new RefreshChoice("Every 10 minutes", 600));
-            int savedRefresh = LoadUsageRefreshSeconds();
-            int refreshSelected = 0;
-            for (int i = 0; i < refresh.Items.Count; i++) if (((RefreshChoice)refresh.Items[i]).Seconds == savedRefresh) refreshSelected = i;
-            refresh.SelectedIndex = refreshSelected;
+            SelectRefresh(loaded.UsageRefreshSeconds);
 
-            startup.Text = "Open this widget automatically when I sign in";
-            startup.Location = new Point(25, 241);
-            startup.Size = new Size(350, 24);
+            pinOnTop.Location = new Point(20, 168);
+            pinOnTop.Checked = loaded.PinOnTop;
+            Label hint = PageLabel(page, "The NEXT countdown and reminder clocks run independently.", 20, 205, 400, FontStyle.Regular);
+            hint.ForeColor = Color.FromArgb(177, 188, 216);
+            page.Controls.AddRange(new Control[] { speedLabel, speed, refreshLabel, refresh, pinOnTop, hint });
+        }
+
+        private void BuildReminderTab(TabPage page)
+        {
+            remindersEnabled.Location = new Point(20, 20);
+            remindersEnabled.Checked = loaded.BreakRemindersEnabled;
+
+            Label eyeLabel = PageLabel(page, "Eye reminder", 20, 62, 180, FontStyle.Bold);
+            eyeInterval.Location = new Point(20, 86);
+            eyeInterval.Size = new Size(185, 28);
+            AddChoices(eyeInterval, new IntChoice("Every 10 minutes", 10), new IntChoice("Every 20 minutes", 20), new IntChoice("Every 30 minutes", 30), new IntChoice("Every 45 minutes", 45));
+            SelectInt(eyeInterval, loaded.EyeIntervalMinutes);
+
+            Label durationLabel = PageLabel(page, "Eye-rest countdown", 225, 62, 185, FontStyle.Bold);
+            eyeDuration.Location = new Point(225, 86);
+            eyeDuration.Size = new Size(185, 28);
+            AddChoices(eyeDuration, new IntChoice("20 seconds", 20), new IntChoice("30 seconds", 30), new IntChoice("60 seconds", 60));
+            SelectInt(eyeDuration, loaded.EyeBreakSeconds);
+
+            Label movementLabel = PageLabel(page, "Movement reminder", 20, 132, 185, FontStyle.Bold);
+            stretchInterval.Location = new Point(20, 156);
+            stretchInterval.Size = new Size(185, 28);
+            AddChoices(stretchInterval, new IntChoice("Every 45 minutes", 45), new IntChoice("Every 60 minutes", 60), new IntChoice("Every 90 minutes", 90), new IntChoice("Every 2 hours", 120));
+            SelectInt(stretchInterval, loaded.StretchIntervalMinutes);
+
+            Label languageLabel = PageLabel(page, "Reminder language", 225, 132, 185, FontStyle.Bold);
+            language.Location = new Point(225, 156);
+            language.Size = new Size(185, 28);
+            language.Items.Add(new LanguageChoice("ไทย", "th"));
+            language.Items.Add(new LanguageChoice("English", "en"));
+            SelectLanguage(loaded.ReminderLanguage);
+
+            Label focusLabel = PageLabel(page, "Focus button duration", 20, 202, 200, FontStyle.Bold);
+            focusDuration.Location = new Point(20, 226);
+            focusDuration.Size = new Size(390, 28);
+            AddChoices(focusDuration, new IntChoice("30 minutes", 30), new IntChoice("1 hour", 60), new IntChoice("2 hours", 120), new IntChoice("Until tomorrow morning at 8:00 AM", -1));
+            SelectInt(focusDuration, loaded.FocusDurationMinutes);
+
+            Label hint = PageLabel(page, "Done, Snooze 5m, and Focus appear in the bubble beside the mascot.", 20, 272, 405, FontStyle.Regular);
+            hint.ForeColor = Color.FromArgb(177, 188, 216);
+            page.Controls.AddRange(new Control[] { remindersEnabled, eyeLabel, eyeInterval, durationLabel, eyeDuration, movementLabel, stretchInterval, languageLabel, language, focusLabel, focusDuration, hint });
+        }
+
+        private void BuildAutomationTab(TabPage page)
+        {
+            startup.Location = new Point(20, 28);
             startup.Checked = IsStartupEnabled();
-            startup.ForeColor = Color.FromArgb(220, 227, 247);
-            startup.BackColor = BackColor;
-
-            pinOnTop.Text = "Pin widget above other windows";
-            pinOnTop.Location = new Point(25, 270);
-            pinOnTop.Size = new Size(350, 24);
-            pinOnTop.Checked = LoadPinOnTop();
-            pinOnTop.ForeColor = Color.FromArgb(220, 227, 247);
-            pinOnTop.BackColor = BackColor;
-
-            autoStartSession.Text = "After a 5-hour reset, start a tiny Claude Code session (uses quota)";
-            autoStartSession.Location = new Point(25, 299);
-            autoStartSession.Size = new Size(405, 38);
-            autoStartSession.Checked = LoadAutoStartSession();
+            autoStartSession.Location = new Point(20, 75);
+            autoStartSession.Size = new Size(410, 40);
+            autoStartSession.Checked = loaded.AutoStartSession;
             autoStartSession.ForeColor = Color.FromArgb(255, 210, 170);
-            autoStartSession.BackColor = BackColor;
+            Label hint = PageLabel(page, "Runs once per detected reset only when the new session is still unused.", 38, 118, 380, FontStyle.Regular);
+            hint.ForeColor = Color.FromArgb(177, 188, 216);
+            page.Controls.AddRange(new Control[] { startup, autoStartSession, hint });
+        }
 
-            Label autoStartHint = LabelOf("Runs once per detected reset only when the new session is still unused.", 43, 330, 375, 18, 8F, FontStyle.Regular, Color.FromArgb(177, 188, 216));
+        private static ComboBox DropDown()
+        {
+            return new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        }
 
-            Button save = ButtonOf("Save and open", 302, 358, 123, true);
-            save.Click += delegate
-            {
-                SaveSettings(((SpeedChoice)speed.SelectedItem).Delay, ((RefreshChoice)refresh.SelectedItem).Seconds, startup.Checked, pinOnTop.Checked, autoStartSession.Checked);
-                Close();
-            };
-            Button cancel = ButtonOf("Close", 205, 358, 84, false);
-            cancel.Click += delegate { Close(); };
+        private static CheckBox CheckBoxOf(string text)
+        {
+            return new CheckBox { Text = text, Size = new Size(410, 26), ForeColor = Color.FromArgb(220, 227, 247), BackColor = Color.FromArgb(28, 31, 42) };
+        }
 
-            Controls.AddRange(new Control[] { title, copy, speedLabel, speed, refreshLabel, refresh, startup, pinOnTop, autoStartSession, autoStartHint, save, cancel });
+        private TabPage Tab(string text)
+        {
+            return new TabPage { Text = text, BackColor = BackColor, ForeColor = ForeColor, Padding = new Padding(3) };
         }
 
         private Label LabelOf(string text, int x, int y, int width, int height, float size, FontStyle style, Color color)
@@ -304,9 +380,47 @@ internal static class WidgetManager
             return new Label { Text = text, Location = new Point(x, y), Size = new Size(width, height), Font = new Font("Segoe UI", size, style), ForeColor = color, BackColor = BackColor };
         }
 
+        private Label PageLabel(TabPage page, string text, int x, int y, int width, FontStyle style)
+        {
+            return new Label { Text = text, Location = new Point(x, y), Size = new Size(width, 20), Font = new Font("Segoe UI", 9F, style), ForeColor = Color.White, BackColor = page.BackColor };
+        }
+
         private Button ButtonOf(string text, int x, int y, int width, bool primary)
         {
-            return new Button { Text = text, Location = new Point(x, y), Size = new Size(width, 29), FlatStyle = FlatStyle.Flat, BackColor = primary ? Color.FromArgb(103, 139, 255) : Color.FromArgb(44, 49, 65), ForeColor = Color.White, FlatAppearance = { BorderSize = 0 } };
+            return new Button { Text = text, Location = new Point(x, y), Size = new Size(width, 30), FlatStyle = FlatStyle.Flat, BackColor = primary ? Color.FromArgb(103, 139, 255) : Color.FromArgb(44, 49, 65), ForeColor = Color.White, FlatAppearance = { BorderSize = 0 } };
+        }
+
+        private static void AddChoices(ComboBox combo, params IntChoice[] choices)
+        {
+            combo.Items.AddRange(choices);
+        }
+
+        private static void SelectInt(ComboBox combo, int value)
+        {
+            combo.SelectedIndex = 0;
+            for (int index = 0; index < combo.Items.Count; index++)
+                if (((IntChoice)combo.Items[index]).Value == value) combo.SelectedIndex = index;
+        }
+
+        private void SelectSpeed(int value)
+        {
+            speed.SelectedIndex = 0;
+            for (int index = 0; index < speed.Items.Count; index++)
+                if (((SpeedChoice)speed.Items[index]).Delay == value) speed.SelectedIndex = index;
+        }
+
+        private void SelectRefresh(int value)
+        {
+            refresh.SelectedIndex = 0;
+            for (int index = 0; index < refresh.Items.Count; index++)
+                if (((RefreshChoice)refresh.Items[index]).Seconds == value) refresh.SelectedIndex = index;
+        }
+
+        private void SelectLanguage(string value)
+        {
+            language.SelectedIndex = 0;
+            for (int index = 0; index < language.Items.Count; index++)
+                if (((LanguageChoice)language.Items[index]).Code == value) language.SelectedIndex = index;
         }
     }
 
@@ -323,6 +437,22 @@ internal static class WidgetManager
         internal readonly int Seconds;
         private readonly string label;
         internal RefreshChoice(string label, int seconds) { this.label = label; Seconds = seconds; }
+        public override string ToString() { return label; }
+    }
+
+    private sealed class IntChoice
+    {
+        internal readonly int Value;
+        private readonly string label;
+        internal IntChoice(string label, int value) { this.label = label; Value = value; }
+        public override string ToString() { return label; }
+    }
+
+    private sealed class LanguageChoice
+    {
+        internal readonly string Code;
+        private readonly string label;
+        internal LanguageChoice(string label, string code) { this.label = label; Code = code; }
         public override string ToString() { return label; }
     }
 }

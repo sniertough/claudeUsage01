@@ -19,6 +19,8 @@ internal static class Program
             Run("long downtime resets schedules without catch-up spam", LongDowntime);
             Run("serialized state round-trips without changing values", SerializationRoundTrip);
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
+            Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
+            Run("all widget settings survive save and load", SettingsRoundTrip);
             Console.WriteLine($"PASS {passed} reminder engine tests");
             return 0;
         }
@@ -242,6 +244,67 @@ internal static class Program
             if (match) return true;
         }
         return false;
+    }
+
+    private static void LegacySettingsDefaults()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "claude-usage-settings-" + Guid.NewGuid().ToString("N") + ".inc");
+        try
+        {
+            File.WriteAllText(path, "[Variables]\nAnimationDelay=300\nUsageRefreshSeconds=180\nWindowZPosition=2\nAutoStartSession=1\n");
+            WidgetSettingsData value = WidgetSettingsStore.Load(path);
+            Equal(300, value.AnimationDelay, "legacy animation delay");
+            Equal(180, value.UsageRefreshSeconds, "legacy refresh interval");
+            True(value.PinOnTop, "legacy pin on top");
+            True(value.AutoStartSession, "legacy reset auto-start");
+            True(value.BreakRemindersEnabled, "break reminder default");
+            Equal(20, value.EyeIntervalMinutes, "eye interval default");
+            Equal(20, value.EyeBreakSeconds, "eye duration default");
+            Equal(60, value.StretchIntervalMinutes, "movement interval default");
+            Equal("th", value.ReminderLanguage, "language default");
+            Equal(60, value.FocusDurationMinutes, "focus duration default");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static void SettingsRoundTrip()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "claude-usage-settings-" + Guid.NewGuid().ToString("N") + ".inc");
+        try
+        {
+            WidgetSettingsData expected = new WidgetSettingsData
+            {
+                AnimationDelay = 125,
+                UsageRefreshSeconds = 300,
+                PinOnTop = true,
+                AutoStartSession = true,
+                BreakRemindersEnabled = false,
+                EyeIntervalMinutes = 30,
+                EyeBreakSeconds = 60,
+                StretchIntervalMinutes = 90,
+                ReminderLanguage = "en",
+                FocusDurationMinutes = -1
+            };
+            WidgetSettingsStore.Save(path, expected);
+            WidgetSettingsData actual = WidgetSettingsStore.Load(path);
+            Equal(expected.AnimationDelay, actual.AnimationDelay, "round-trip animation delay");
+            Equal(expected.UsageRefreshSeconds, actual.UsageRefreshSeconds, "round-trip refresh interval");
+            Equal(expected.PinOnTop, actual.PinOnTop, "round-trip pin on top");
+            Equal(expected.AutoStartSession, actual.AutoStartSession, "round-trip reset auto-start");
+            Equal(expected.BreakRemindersEnabled, actual.BreakRemindersEnabled, "round-trip reminder enabled");
+            Equal(expected.EyeIntervalMinutes, actual.EyeIntervalMinutes, "round-trip eye interval");
+            Equal(expected.EyeBreakSeconds, actual.EyeBreakSeconds, "round-trip eye duration");
+            Equal(expected.StretchIntervalMinutes, actual.StretchIntervalMinutes, "round-trip movement interval");
+            Equal(expected.ReminderLanguage, actual.ReminderLanguage, "round-trip language");
+            Equal(expected.FocusDurationMinutes, actual.FocusDurationMinutes, "round-trip focus duration");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
     }
 
     private static long Number(Table table, string key) => checked((long)table.Get(key).Number);
