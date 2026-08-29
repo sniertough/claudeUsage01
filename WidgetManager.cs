@@ -69,16 +69,7 @@ internal static class WidgetManager
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
         Extract("reminder-state.inc", Path.Combine(ResourceRoot, "reminder-state.inc"), false);
-        EnsureSetting("AnimationDelay", "500");
-        EnsureSetting("UsageRefreshSeconds", "30");
-        EnsureSetting("WindowZPosition", "0");
-        EnsureSetting("AutoStartSession", "0");
-        EnsureSetting("BreakRemindersEnabled", "1");
-        EnsureSetting("EyeIntervalMinutes", "20");
-        EnsureSetting("EyeBreakSeconds", "20");
-        EnsureSetting("StretchIntervalMinutes", "60");
-        EnsureSetting("ReminderLanguage", "th");
-        EnsureSetting("FocusDurationMinutes", "60");
+        WidgetSettingsStore.EnsureDefaults(Path.Combine(ResourceRoot, "settings.inc"));
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
         string[] storyImages = new string[]
@@ -100,16 +91,6 @@ internal static class WidgetManager
 
         RefreshRainmeter(rainmeter);
         return true;
-    }
-
-    private static void EnsureSetting(string key, string value)
-    {
-        string path = Path.Combine(ResourceRoot, "settings.inc");
-        foreach (string line in File.ReadAllLines(path))
-        {
-            if (line.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase)) return;
-        }
-        File.AppendAllText(path, key + "=" + value + Environment.NewLine);
     }
 
     private static string FindRainmeter()

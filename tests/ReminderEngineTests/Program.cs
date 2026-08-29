@@ -22,6 +22,7 @@ internal static class Program
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
+            Run("settings defaults merge after a file without trailing newline", SettingsMergeWithoutTrailingNewline);
             Run("build script packages the complete widget executable", WidgetBuild);
             Run("PowerShell installer preserves mutable user files", InstallerPreservesMutableFiles);
             Run("build fails when a required story sheet is missing", BuildRejectsMissingStory);
@@ -304,6 +305,25 @@ internal static class Program
             Equal(expected.StretchIntervalMinutes, actual.StretchIntervalMinutes, "round-trip movement interval");
             Equal(expected.ReminderLanguage, actual.ReminderLanguage, "round-trip language");
             Equal(expected.FocusDurationMinutes, actual.FocusDurationMinutes, "round-trip focus duration");
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static void SettingsMergeWithoutTrailingNewline()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "claude-usage-settings-" + Guid.NewGuid().ToString("N") + ".inc");
+        try
+        {
+            File.WriteAllText(path, "[Variables]\nAutoStartSession=1");
+            WidgetSettingsStore.EnsureDefaults(path);
+            string text = File.ReadAllText(path);
+            True(!text.Contains("AutoStartSession=1BreakRemindersEnabled", StringComparison.Ordinal), "settings are separated by a newline");
+            WidgetSettingsData loaded = WidgetSettingsStore.Load(path);
+            True(loaded.AutoStartSession, "existing final setting remains readable");
+            True(loaded.BreakRemindersEnabled, "new reminder default is readable");
         }
         finally
         {

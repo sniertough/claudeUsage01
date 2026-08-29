@@ -32,6 +32,37 @@ internal sealed class WidgetSettingsData
 
 internal static class WidgetSettingsStore
 {
+    internal static void EnsureDefaults(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Save(path, new WidgetSettingsData());
+            return;
+        }
+
+        string text = File.ReadAllText(path);
+        HashSet<string> keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string line in text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None))
+        {
+            int separator = line.IndexOf('=');
+            if (separator > 0) keys.Add(line.Substring(0, separator).Trim());
+        }
+
+        StringBuilder merged = new StringBuilder(text);
+        if (merged.Length == 0) merged.Append("[Variables]").Append(Environment.NewLine);
+        foreach (string line in Serialize(new WidgetSettingsData()).Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            int separator = line.IndexOf('=');
+            if (separator <= 0) continue;
+            string key = line.Substring(0, separator);
+            if (keys.Contains(key)) continue;
+            if (merged.Length > 0 && merged[merged.Length - 1] != '\n') merged.Append(Environment.NewLine);
+            merged.Append(line).Append(Environment.NewLine);
+            keys.Add(key);
+        }
+        File.WriteAllText(path, merged.ToString(), new UTF8Encoding(false));
+    }
+
     internal static WidgetSettingsData Load(string path)
     {
         WidgetSettingsData result = new WidgetSettingsData();
