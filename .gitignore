@@ -4,6 +4,8 @@
 # PowerShell editor and build artifacts
 *.ps1.user
 *.bak
+bin/
+obj/
 
 # Local isolated development worktrees
 .worktrees/
