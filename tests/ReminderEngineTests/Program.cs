@@ -22,6 +22,7 @@ internal static class Program
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
             Run("build script packages the complete widget executable", WidgetBuild);
+            Run("PowerShell installer preserves mutable user files", InstallerPreservesMutableFiles);
             Console.WriteLine($"PASS {passed} reminder engine tests");
             return 0;
         }
@@ -342,6 +343,56 @@ internal static class Program
         finally
         {
             if (File.Exists(outputPath)) File.Delete(outputPath);
+        }
+    }
+
+    private static void InstallerPreservesMutableFiles()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string temporary = Path.Combine(Path.GetTempPath(), "ClaudeUsageInstallerTests", Guid.NewGuid().ToString("N"));
+        string resources = Path.Combine(temporary, "ClaudeUsage", "@Resources");
+        Directory.CreateDirectory(resources);
+        string settings = "[Variables]\nAnimationDelay=300\nCustomSetting=keep\n";
+        string state = "nextEyeAt=12345\n";
+        string usage = "SessionPercent=77\n";
+        File.WriteAllText(Path.Combine(resources, "settings.inc"), settings);
+        File.WriteAllText(Path.Combine(resources, "reminder-state.inc"), state);
+        File.WriteAllText(Path.Combine(resources, "usage.inc"), usage);
+        try
+        {
+            System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-ExecutionPolicy");
+            start.ArgumentList.Add("Bypass");
+            start.ArgumentList.Add("-File");
+            start.ArgumentList.Add(Path.Combine(root, "Install-RainmeterWidget.ps1"));
+            start.ArgumentList.Add("-RainmeterSkinsPath");
+            start.ArgumentList.Add(temporary);
+            start.ArgumentList.Add("-SkipRainmeterRefresh");
+            using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("PowerShell did not start.");
+            string stdout = process.StandardOutput.ReadToEnd();
+            string stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new InvalidOperationException("Widget install failed:\n" + stdout + "\n" + stderr);
+
+            string installedSettings = File.ReadAllText(Path.Combine(resources, "settings.inc"));
+            True(installedSettings.Contains("AnimationDelay=300", StringComparison.Ordinal), "preserved animation setting");
+            True(installedSettings.Contains("CustomSetting=keep", StringComparison.Ordinal), "preserved custom setting");
+            True(installedSettings.Contains("BreakRemindersEnabled=1", StringComparison.Ordinal), "merged reminder default");
+            Equal(state, File.ReadAllText(Path.Combine(resources, "reminder-state.inc")), "preserved reminder state");
+            Equal(usage, File.ReadAllText(Path.Combine(resources, "usage.inc")), "preserved usage cache");
+            True(File.Exists(Path.Combine(resources, "reminder-engine.lua")), "immutable reminder engine installed");
+        }
+        finally
+        {
+            Directory.Delete(temporary, true);
         }
     }
 
