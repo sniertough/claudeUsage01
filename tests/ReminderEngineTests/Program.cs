@@ -18,6 +18,7 @@ internal static class Program
             Run("focus pauses reminders and resumes with fresh intervals", FocusMode);
             Run("long downtime resets schedules without catch-up spam", LongDowntime);
             Run("serialized state round-trips without changing values", SerializationRoundTrip);
+            Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
             Console.WriteLine($"PASS {passed} reminder engine tests");
             return 0;
         }
@@ -166,6 +167,83 @@ internal static class Program
         Equal(1015, Number(parsed, "activeUntil"), "parsed active deadline");
     }
 
+    private static void RainmeterReminderPresentation()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string resources = Path.Combine(root, "Rainmeter", "ClaudeUsage", "@Resources");
+        string temporary = Path.Combine(Path.GetTempPath(), "ClaudeUsageReminderTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            File.Copy(Path.Combine(resources, "reminder-engine.lua"), Path.Combine(temporary, "reminder-engine.lua"));
+            File.WriteAllText(Path.Combine(temporary, "usage.inc"), string.Empty);
+            File.WriteAllText(Path.Combine(temporary, "reminder-state.inc"), "nextEyeAt=1000\nnextStretchAt=5000\nfocusUntil=0\nactiveType=\nactiveUntil=0\nlastSeenAt=999\n");
+
+            Script rainmeter = new Script(CoreModules.Preset_Complete);
+            string luaRoot = temporary.Replace('\\', '/').Replace("'", "\\'") + "/";
+            rainmeter.DoString($$"""
+                RESOURCE_ROOT = '{{luaRoot}}'
+                NOW = 999
+                commands = {}
+                local variables = {
+                  ['#AnimationDelay#'] = '500',
+                  ['#UsageRefreshSeconds#'] = '30',
+                  ['#BreakRemindersEnabled#'] = '1',
+                  ['#EyeIntervalMinutes#'] = '20',
+                  ['#EyeBreakSeconds#'] = '20',
+                  ['#StretchIntervalMinutes#'] = '60',
+                  ['#ReminderLanguage#'] = 'th',
+                  ['#FocusDurationMinutes#'] = '60'
+                }
+                os.time = function() return NOW end
+                SKIN = {}
+                function SKIN:ReplaceVariables(value)
+                  if variables[value] then return variables[value] end
+                  if string.sub(value, 1, 3) == '#@#' then
+                    return RESOURCE_ROOT .. string.gsub(string.sub(value, 4), '\\', '/')
+                  end
+                  return value
+                end
+                function SKIN:Bang(...)
+                  table.insert(commands, {...})
+                end
+                """);
+            rainmeter.DoFile(Path.Combine(resources, "animation.lua"));
+            rainmeter.Call(rainmeter.Globals.Get("Initialize"));
+            rainmeter.DoString("commands = {}; NOW = 1000");
+            for (int index = 0; index < 10; index++) rainmeter.Call(rainmeter.Globals.Get("Update"));
+
+            Table commands = rainmeter.Globals.Get("commands").Table;
+            True(ContainsCommand(commands, "!ShowMeterGroup", "Reminder"), "due reminder is shown");
+            True(ContainsCommand(commands, "!SetOption", "MeterReminderTitle", "Text", "พักสายตา"), "Thai eye reminder copy");
+            True(!ContainsCommand(commands, "!CommandMeasure", "MeasureUpdate", "Run"), "reminder does not refresh usage");
+        }
+        finally
+        {
+            Directory.Delete(temporary, true);
+        }
+    }
+
+    private static bool ContainsCommand(Table commands, params string[] expected)
+    {
+        foreach (DynValue value in commands.Values)
+        {
+            if (value.Type != DataType.Table) continue;
+            bool match = true;
+            for (int index = 0; index < expected.Length; index++)
+            {
+                DynValue item = value.Table.Get(index + 1);
+                if (!string.Equals(item.CastToString(), expected[index], StringComparison.Ordinal))
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return true;
+        }
+        return false;
+    }
+
     private static long Number(Table table, string key) => checked((long)table.Get(key).Number);
     private static string Text(Table table, string key) => table.Get(key).String ?? string.Empty;
 
@@ -173,6 +251,11 @@ internal static class Program
     {
         if (!EqualityComparer<T>.Default.Equals(expected, actual))
             throw new InvalidOperationException($"{label}: expected {expected}, got {actual}");
+    }
+
+    private static void True(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException(label);
     }
 
     private static void Run(string name, Action test)
