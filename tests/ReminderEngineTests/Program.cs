@@ -1,4 +1,5 @@
 using MoonSharp.Interpreter;
+using System.Reflection.Metadata;
 
 internal static class Program
 {
@@ -23,6 +24,7 @@ internal static class Program
             Run("all widget settings survive save and load", SettingsRoundTrip);
             Run("build script packages the complete widget executable", WidgetBuild);
             Run("PowerShell installer preserves mutable user files", InstallerPreservesMutableFiles);
+            Run("build fails when a required story sheet is missing", BuildRejectsMissingStory);
             Console.WriteLine($"PASS {passed} reminder engine tests");
             return 0;
         }
@@ -339,6 +341,18 @@ internal static class Program
             if (process.ExitCode != 0) throw new InvalidOperationException("Widget build failed:\n" + stdout + "\n" + stderr);
             True(File.Exists(outputPath), "build output exists");
             True(new FileInfo(outputPath).Length > 10_000_000, "story images are embedded in build output");
+            using FileStream stream = File.OpenRead(outputPath);
+            using System.Reflection.PortableExecutable.PEReader reader = new System.Reflection.PortableExecutable.PEReader(stream);
+            System.Reflection.Metadata.MetadataReader metadata = reader.GetMetadataReader();
+            HashSet<string> resources = metadata.ManifestResources.Select(handle => metadata.GetString(metadata.GetManifestResource(handle).Name)).ToHashSet(StringComparer.Ordinal);
+            string[] required = {
+                "ClaudeUsageWidget.Resources.reminder-engine.lua",
+                "ClaudeUsageWidget.Resources.reminder-state.inc",
+                "ClaudeUsageWidget.Resources.settings.inc",
+                "ClaudeUsageWidget.Resources.01-capy-music.png",
+                "ClaudeUsageWidget.Resources.16-dragon-fox-sleep.png"
+            };
+            foreach (string name in required) True(resources.Contains(name), "manifest contains " + name);
         }
         finally
         {
@@ -394,6 +408,58 @@ internal static class Program
         {
             Directory.Delete(temporary, true);
         }
+    }
+
+    private static void BuildRejectsMissingStory()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string temporary = Path.Combine(Path.GetTempPath(), "ClaudeUsageMissingStoryTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            foreach (string name in new[] { "WidgetManager.cs", "WidgetSettings.cs", "claude-usage.ps1" })
+                File.Copy(Path.Combine(root, name), Path.Combine(temporary, name));
+            CopyDirectory(Path.Combine(root, "Rainmeter"), Path.Combine(temporary, "Rainmeter"), "16-dragon-fox-sleep.png");
+            string outputPath = Path.Combine(temporary, "missing-story.exe");
+            System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-ExecutionPolicy");
+            start.ArgumentList.Add("Bypass");
+            start.ArgumentList.Add("-File");
+            start.ArgumentList.Add(Path.Combine(root, "Build-Widget.ps1"));
+            start.ArgumentList.Add("-SourceRoot");
+            start.ArgumentList.Add(temporary);
+            start.ArgumentList.Add("-OutputPath");
+            start.ArgumentList.Add(outputPath);
+            using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("PowerShell did not start.");
+            string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            True(process.ExitCode != 0, "missing story makes build fail");
+            True(output.Contains("16-dragon-fox-sleep.png", StringComparison.Ordinal), "missing story is named in build error");
+        }
+        finally
+        {
+            Directory.Delete(temporary, true);
+        }
+    }
+
+    private static void CopyDirectory(string source, string destination, string excludedFileName)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+        {
+            if (string.Equals(Path.GetFileName(file), excludedFileName, StringComparison.OrdinalIgnoreCase)) continue;
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
+        foreach (string directory in Directory.GetDirectories(source))
+            CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)), excludedFileName);
     }
 
     private static long Number(Table table, string key) => checked((long)table.Get(key).Number);

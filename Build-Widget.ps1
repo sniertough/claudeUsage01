@@ -1,10 +1,12 @@
 [CmdletBinding()]
 param(
-  [string]$OutputPath
+  [string]$OutputPath,
+  [string]$SourceRoot
 )
 
 $ErrorActionPreference = 'Stop'
-$root = $PSScriptRoot
+if (-not $SourceRoot) { $SourceRoot = $PSScriptRoot }
+$root = [IO.Path]::GetFullPath($SourceRoot)
 if (-not $OutputPath) { $OutputPath = Join-Path $root 'ClaudeUsageWidget.exe' }
 $OutputPath = [IO.Path]::GetFullPath($OutputPath)
 
@@ -31,7 +33,26 @@ $resourceFiles = @(
   (Join-Path $root 'claude-usage.ps1'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Images\capy-sprite.png')
 )
-$resourceFiles += Get-ChildItem -LiteralPath (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Images\Story') -Filter '*.png' -File | Sort-Object Name | Select-Object -ExpandProperty FullName
+$storyImages = @(
+  '01-capy-music.png',
+  '02-capy-coffee.png',
+  '03-capy-meets-duck.png',
+  '04-capy-duck-dance.png',
+  '05-kitten-bunny-meet.png',
+  '06-kitten-bunny-mix.png',
+  '07-kitten-bunny-shape.png',
+  '08-kitten-bunny-cookies.png',
+  '09-penguin-otter-rain.png',
+  '10-penguin-otter-fold.png',
+  '11-penguin-otter-boat.png',
+  '12-penguin-otter-rainbow.png',
+  '13-dragon-fox-meet.png',
+  '14-dragon-fox-fireflies.png',
+  '15-dragon-fox-stars.png',
+  '16-dragon-fox-sleep.png'
+)
+$storyRoot = Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Images\Story'
+$resourceFiles += $storyImages | ForEach-Object { Join-Path $storyRoot $_ }
 
 foreach ($path in $sources + $resourceFiles) {
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required build input is missing: $path" }
