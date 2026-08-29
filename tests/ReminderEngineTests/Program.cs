@@ -20,6 +20,7 @@ internal static class Program
             Run("long downtime resets schedules without catch-up spam", LongDowntime);
             Run("serialized state round-trips without changing values", SerializationRoundTrip);
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
+            Run("tomorrow focus ignores the current daylight-saving hint", TomorrowFocusClearsDstHint);
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
             Run("settings defaults merge after a file without trailing newline", SettingsMergeWithoutTrailingNewline);
@@ -249,6 +250,55 @@ internal static class Program
             if (match) return true;
         }
         return false;
+    }
+
+    private static void TomorrowFocusClearsDstHint()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string resources = Path.Combine(root, "Rainmeter", "ClaudeUsage", "@Resources");
+        string temporary = Path.Combine(Path.GetTempPath(), "ClaudeUsageFocusTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            File.Copy(Path.Combine(resources, "reminder-engine.lua"), Path.Combine(temporary, "reminder-engine.lua"));
+            File.WriteAllText(Path.Combine(temporary, "usage.inc"), string.Empty);
+            File.WriteAllText(Path.Combine(temporary, "reminder-state.inc"), "nextEyeAt=2200\nnextStretchAt=4600\nfocusUntil=0\nactiveType=\nactiveUntil=0\nlastSeenAt=1000\n");
+
+            Script rainmeter = new Script(CoreModules.Preset_Complete);
+            string luaRoot = temporary.Replace('\\', '/').Replace("'", "\\'") + "/";
+            rainmeter.DoString($$"""
+                RESOURCE_ROOT = '{{luaRoot}}'
+                NOW = 1000
+                local variables = {
+                  ['#AnimationDelay#'] = '500', ['#UsageRefreshSeconds#'] = '30',
+                  ['#BreakRemindersEnabled#'] = '1', ['#EyeIntervalMinutes#'] = '20',
+                  ['#EyeBreakSeconds#'] = '20', ['#StretchIntervalMinutes#'] = '60',
+                  ['#ReminderLanguage#'] = 'en', ['#FocusDurationMinutes#'] = '-1'
+                }
+                os.date = function() return { year=2026, month=11, day=1, hour=1, min=30, sec=0, isdst=true } end
+                os.time = function(value)
+                  if value == nil then return NOW end
+                  if value.isdst ~= nil then return 9000 end
+                  return 5000
+                end
+                SKIN = {}
+                function SKIN:ReplaceVariables(value)
+                  if variables[value] then return variables[value] end
+                  if string.sub(value, 1, 3) == '#@#' then return RESOURCE_ROOT .. string.gsub(string.sub(value, 4), '\\', '/') end
+                  return value
+                end
+                function SKIN:Bang(...) end
+                """);
+            rainmeter.DoFile(Path.Combine(resources, "animation.lua"));
+            rainmeter.Call(rainmeter.Globals.Get("Initialize"));
+            rainmeter.Call(rainmeter.Globals.Get("StartReminderFocus"));
+            string state = File.ReadAllText(Path.Combine(temporary, "reminder-state.inc"));
+            True(state.Contains("focusUntil=5000", StringComparison.Ordinal), "tomorrow focus target ignores stale isdst");
+        }
+        finally
+        {
+            Directory.Delete(temporary, true);
+        }
     }
 
     private static void LegacySettingsDefaults()

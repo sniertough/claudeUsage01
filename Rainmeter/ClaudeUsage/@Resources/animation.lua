@@ -252,6 +252,7 @@ local function focusDurationSeconds(now)
   tomorrow.hour = 8
   tomorrow.min = 0
   tomorrow.sec = 0
+  tomorrow.isdst = nil
   return math.max(60, os.time(tomorrow) - now)
 end
 
