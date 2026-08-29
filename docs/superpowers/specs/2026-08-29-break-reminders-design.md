@@ -42,4 +42,3 @@ Legacy `settings.inc` files receive defaults for all new settings without losing
 - `animation.lua` owns Rainmeter presentation and file persistence.
 - A reproducible `Build-Widget.ps1` builds the embedded-resource EXE.
 - Tests cover first schedule, due reminders, overlap priority, snooze, focus, persistence parsing, and long-gap recovery.
-

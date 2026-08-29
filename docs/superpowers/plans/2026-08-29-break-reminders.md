@@ -142,4 +142,3 @@ Run the new EXE once, save settings, use accelerated reminder intervals in a dis
 - [ ] **Step 4: Run final verification**
 
 Run automated tests, build again, inspect `git diff --check`, and inspect the resulting diff against every requirement in the design spec.
-
