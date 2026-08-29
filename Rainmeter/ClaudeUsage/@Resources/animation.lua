@@ -1,4 +1,4 @@
-local tick = 0
+﻿local tick = 0
 local nextFetch = 0
 local animationDelay = 500
 local animationElapsed = 0

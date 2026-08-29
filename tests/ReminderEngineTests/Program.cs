@@ -20,6 +20,7 @@ internal static class Program
             Run("long downtime resets schedules without catch-up spam", LongDowntime);
             Run("serialized state round-trips without changing values", SerializationRoundTrip);
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
+            Run("Rainmeter Unicode Lua adapter carries a UTF-8 BOM", RainmeterLuaEncoding);
             Run("tomorrow focus ignores the current daylight-saving hint", TomorrowFocusClearsDstHint);
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
@@ -230,6 +231,15 @@ internal static class Program
         {
             Directory.Delete(temporary, true);
         }
+    }
+
+    private static void RainmeterLuaEncoding()
+    {
+        string path = Path.Combine(Directory.GetCurrentDirectory(), "Rainmeter", "ClaudeUsage", "@Resources", "animation.lua");
+        byte[] bytes = File.ReadAllBytes(path);
+        True(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF, "Rainmeter detects the Lua script as Unicode");
+        string text = System.Text.Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
+        True(text.Contains("พักสายตา", StringComparison.Ordinal), "Unicode script preserves Thai reminder copy");
     }
 
     private static bool ContainsCommand(Table commands, params string[] expected)
