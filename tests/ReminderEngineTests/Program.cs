@@ -1,0 +1,184 @@
+using MoonSharp.Interpreter;
+
+internal static class Program
+{
+    private static Script script = null!;
+    private static Table engine = null!;
+    private static int passed;
+
+    private static int Main()
+    {
+        try
+        {
+            LoadEngine();
+            Run("initial schedule uses configured intervals", InitialSchedule);
+            Run("eye reminder completes after its rest countdown", EyeReminderCountdown);
+            Run("stretch reminder consumes an overlapping eye reminder", StretchPriority);
+            Run("snooze moves both overlapping reminders", SnoozeOverlap);
+            Run("focus pauses reminders and resumes with fresh intervals", FocusMode);
+            Run("long downtime resets schedules without catch-up spam", LongDowntime);
+            Run("serialized state round-trips without changing values", SerializationRoundTrip);
+            Console.WriteLine($"PASS {passed} reminder engine tests");
+            return 0;
+        }
+        catch (Exception exception)
+        {
+            Console.Error.WriteLine(exception);
+            return 1;
+        }
+    }
+
+    private static void LoadEngine()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string path = Path.Combine(root, "Rainmeter", "ClaudeUsage", "@Resources", "reminder-engine.lua");
+        if (!File.Exists(path)) throw new FileNotFoundException("The production reminder engine is missing.", path);
+        script = new Script(CoreModules.Preset_Complete);
+        DynValue module = script.DoFile(path);
+        engine = module.Table ?? throw new InvalidOperationException("reminder-engine.lua must return a table.");
+    }
+
+    private static Table Config()
+    {
+        Table config = new Table(script);
+        config["enabled"] = DynValue.NewBoolean(true);
+        config["eyeIntervalSeconds"] = DynValue.NewNumber(1200);
+        config["eyeBreakSeconds"] = DynValue.NewNumber(20);
+        config["stretchIntervalSeconds"] = DynValue.NewNumber(3600);
+        config["maxOverdueSeconds"] = DynValue.NewNumber(300);
+        return config;
+    }
+
+    private static Table NewState(long now)
+    {
+        return Call("new_state", DynValue.NewTable(Config()), DynValue.NewNumber(now)).Table;
+    }
+
+    private static Table Update(Table state, long now)
+    {
+        return Call("update", DynValue.NewTable(Config()), DynValue.NewTable(state), DynValue.NewNumber(now)).Table;
+    }
+
+    private static Table Action(Table state, long now, string name, long seconds)
+    {
+        return Call("action", DynValue.NewTable(Config()), DynValue.NewTable(state), DynValue.NewNumber(now), DynValue.NewString(name), DynValue.NewNumber(seconds)).Table;
+    }
+
+    private static DynValue Call(string function, params DynValue[] arguments)
+    {
+        DynValue value = engine.Get(function);
+        if (value.Type != DataType.Function) throw new InvalidOperationException($"Missing Lua function: {function}");
+        return script.Call(value, arguments);
+    }
+
+    private static void InitialSchedule()
+    {
+        Table state = NewState(1000);
+        Equal(2200, Number(state, "nextEyeAt"), "next eye timestamp");
+        Equal(4600, Number(state, "nextStretchAt"), "next stretch timestamp");
+        Equal("", Text(state, "activeType"), "active reminder");
+    }
+
+    private static void EyeReminderCountdown()
+    {
+        Table state = NewState(0);
+        state["nextEyeAt"] = DynValue.NewNumber(1200);
+        state["nextStretchAt"] = DynValue.NewNumber(5000);
+        state["lastSeenAt"] = DynValue.NewNumber(1199);
+
+        state = Update(state, 1200);
+        Equal("eye", Text(state, "activeType"), "eye reminder type");
+        Equal(1220, Number(state, "activeUntil"), "eye countdown deadline");
+
+        state = Update(state, 1220);
+        Equal("", Text(state, "activeType"), "completed eye reminder");
+        Equal(2420, Number(state, "nextEyeAt"), "next eye timestamp after rest");
+    }
+
+    private static void StretchPriority()
+    {
+        Table state = NewState(0);
+        state["nextEyeAt"] = DynValue.NewNumber(1000);
+        state["nextStretchAt"] = DynValue.NewNumber(1000);
+        state["lastSeenAt"] = DynValue.NewNumber(999);
+
+        state = Update(state, 1000);
+        Equal("stretch", Text(state, "activeType"), "overlap priority");
+
+        state = Action(state, 1000, "done", 0);
+        Equal(2200, Number(state, "nextEyeAt"), "stretch completion consumes due eye reminder");
+        Equal(4600, Number(state, "nextStretchAt"), "next stretch timestamp");
+    }
+
+    private static void SnoozeOverlap()
+    {
+        Table state = NewState(0);
+        state["nextEyeAt"] = DynValue.NewNumber(1000);
+        state["nextStretchAt"] = DynValue.NewNumber(1000);
+        state["lastSeenAt"] = DynValue.NewNumber(999);
+        state = Update(state, 1000);
+
+        state = Action(state, 1000, "snooze", 300);
+        Equal("", Text(state, "activeType"), "snooze clears reminder");
+        Equal(1300, Number(state, "nextEyeAt"), "snoozed eye timestamp");
+        Equal(1300, Number(state, "nextStretchAt"), "snoozed stretch timestamp");
+    }
+
+    private static void FocusMode()
+    {
+        Table state = NewState(1000);
+        state = Action(state, 1000, "focus", 3600);
+        Equal(4600, Number(state, "focusUntil"), "focus deadline");
+        Equal(5800, Number(state, "nextEyeAt"), "eye schedule after focus");
+        Equal(8200, Number(state, "nextStretchAt"), "stretch schedule after focus");
+
+        state = Update(state, 4599);
+        Equal("", Text(state, "activeType"), "no reminder during focus");
+        state = Update(state, 4600);
+        Equal("", Text(state, "activeType"), "no catch-up at focus end");
+    }
+
+    private static void LongDowntime()
+    {
+        Table state = NewState(1000);
+        state["nextEyeAt"] = DynValue.NewNumber(1200);
+        state["nextStretchAt"] = DynValue.NewNumber(1800);
+        state["activeType"] = DynValue.NewString("stretch");
+        state["lastSeenAt"] = DynValue.NewNumber(1000);
+
+        state = Update(state, 2000);
+        Equal("", Text(state, "activeType"), "stale active reminder");
+        Equal(3200, Number(state, "nextEyeAt"), "fresh eye schedule");
+        Equal(5600, Number(state, "nextStretchAt"), "fresh stretch schedule");
+    }
+
+    private static void SerializationRoundTrip()
+    {
+        Table state = NewState(1000);
+        state["activeType"] = DynValue.NewString("eye");
+        state["activeUntil"] = DynValue.NewNumber(1015);
+        string serialized = Call("serialize", DynValue.NewTable(state)).String;
+        Table parsed = Call("parse", DynValue.NewString(serialized), DynValue.NewTable(Config()), DynValue.NewNumber(1001)).Table;
+
+        Equal(2200, Number(parsed, "nextEyeAt"), "parsed next eye timestamp");
+        Equal(4600, Number(parsed, "nextStretchAt"), "parsed next stretch timestamp");
+        Equal("eye", Text(parsed, "activeType"), "parsed active reminder");
+        Equal(1015, Number(parsed, "activeUntil"), "parsed active deadline");
+    }
+
+    private static long Number(Table table, string key) => checked((long)table.Get(key).Number);
+    private static string Text(Table table, string key) => table.Get(key).String ?? string.Empty;
+
+    private static void Equal<T>(T expected, T actual, string label) where T : notnull
+    {
+        if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            throw new InvalidOperationException($"{label}: expected {expected}, got {actual}");
+    }
+
+    private static void Run(string name, Action test)
+    {
+        test();
+        passed++;
+        Console.WriteLine($"  ok - {name}");
+    }
+}
