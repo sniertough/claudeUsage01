@@ -1,8 +1,8 @@
-# Claude Usage for Windows
+# Claude + Codex Usage for Windows
 
-Rainmeter desktop widget สำหรับดู **Claude Code plan usage** (session, weekly และ per-model)
-พร้อมคาปิบาร่าใส่หูฟังที่โยก/กะพริบตาจาก sprite animation 8 เฟรม โดยอ่าน OAuth credential
-ที่ Claude Code ล็อกอินไว้ในเครื่องนี้ แล้วเรียก endpoint usage เดียวกับที่ Claude Code ใช้เอง
+Rainmeter desktop widget สำหรับดู **Claude Code และ GPT Codex plan usage** พร้อมการ์ตูน
+หลายตัวเป็นเรื่องยาวประมาณ 5 นาที และระบบเตือนพักสายตา/ลุกขยับตัวที่ทำงานอยู่ใน widget
+โดยตรง ไม่ต้องติด Chrome extension หรือส่งข้อมูล reminder ออกจากเครื่อง
 
 โปรเจกต์นี้ตั้งใจเป็น Windows-native implementation ของแนวคิดจาก
 [PanithanNanti/claude-usage-widget](https://github.com/PanithanNanti/claude-usage-widget):
@@ -28,14 +28,24 @@ Rainmeter desktop widget สำหรับดู **Claude Code plan usage** (se
    คลิก `R` มุมขวาบนเพื่อ refresh ทันที และปล่อยให้ Rainmeter ทำงานใน system tray
    เพื่อคง widget ไว้
 
-widget จะดึงข้อมูลครั้งแรกเมื่อเปิด และทุก 10 นาทีหลังจากนั้น. ตัวละครเป็น sprite 8 เฟรม
-โดยค่าเริ่มต้นสลับทุก 250 ms (4 fps); logic usage ทำงานคนละรอบ จึงไม่ได้ยิง API ตาม animation
+widget จะดึงข้อมูลครั้งแรกเมื่อเปิด และอัปเดตตามรอบที่เลือกใน Options พร้อมแสดง `NEXT`
+countdown ที่ footer. animation, usage refresh, break reminders และ Claude reset auto-trigger
+ใช้ timer คนละชุดกัน จึงไม่มีการยิง usage API เพิ่มเมื่อการ์ตูนขยับหรือเมื่อ reminder แสดง
 
-ปุ่ม `OPTIONS` ที่ด้านล่างของ widget จะเปิด `ClaudeUsageWidget.exe` อีกครั้ง: เลือก
-Sleepy (2 fps), Calm (4 fps / ค่าเริ่มต้น), Lively (6 fps) หรือ Fast (8 fps) ได้ทุกเมื่อ
-และเปลี่ยนการเปิดอัตโนมัติได้โดยไม่ต้องแก้ไฟล์เอง. เลือกรอบ usage ได้ที่ 30 วินาที
-(experimental), 1 นาที, 5 นาที หรือ 10 นาที; ค่าเริ่มต้นปัจจุบันคือ 30 วินาที และเมื่อ
-endpoint ตอบ HTTP 429 widget จะพักตาม backoff แล้วใช้ cache ล่าสุดแทน
+ปุ่ม `OPTIONS` แบ่งการตั้งค่าเป็นสามแท็บ: ความยาวเรื่อง/รอบ usage/pin on top,
+break reminders และ startup/Claude reset automation. รอบ usage มีตั้งแต่ 30 วินาทีถึง
+10 นาที; ค่าเริ่มต้นคือ 30 วินาที และเมื่อ endpoint ตอบ HTTP 429 widget จะพักตาม
+backoff แล้วใช้ cache ล่าสุดแทน
+
+### Break reminders ใน widget
+
+- ค่าเริ่มต้นเตือนพักสายตาทุก 20 นาที พร้อม countdown 20 วินาที
+- เตือนลุกยืดเส้น เดิน หรือดื่มน้ำทุก 60 นาที
+- bubble อยู่ข้างตัวการ์ตูนและมี `เสร็จแล้ว`, `เลื่อน 5น.` และ `FOCUS`
+- เลือกภาษาไทยหรืออังกฤษ และ Focus 30 นาที, 1 ชั่วโมง, 2 ชั่วโมง หรือถึง 8:00 เช้าวันถัดไปได้
+- story จะหยุดอยู่เฟรมเดิมเฉพาะตอน bubble แสดง แล้วเล่นต่อหลังปิด reminder
+- ตารางเวลาบันทึกใน `Documents\Rainmeter\Skins\ClaudeUsage\@Resources\reminder-state.inc`
+  จึงไม่เริ่มใหม่เมื่อ refresh Rainmeter; หลัง sleep/ปิดนานเกิน 5 นาทีจะเริ่มรอบใหม่แทนการเด้งย้อนหลัง
 
 > หาก installer หา Rainmeter skin folder ไม่เจอ ให้เปิด Rainmeter หนึ่งครั้งก่อน หรือระบุ
 > path เอง: `.\Install-RainmeterWidget.ps1 -RainmeterSkinsPath 'D:\Rainmeter\Skins'`
@@ -45,6 +55,15 @@ endpoint ตอบ HTTP 429 widget จะพักตาม backoff แล้ว
 แทนไฟล์ `Rainmeter\ClaudeUsage\@Resources\Images\capy-sprite.png` ด้วย PNG transparent
 ขนาด `2172 × 724`: วางตัวละคร 8 ท่าเรียงซ้ายไปขวา (cell กว้างประมาณ 271 px) และให้ตัวละคร
 อยู่ในช่วงแนวตั้งประมาณ y=120..600. ไม่ต้องแก้ usage logic หรือ Lua animation เลย
+
+### Build ตัว EXE
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Widget.ps1
+```
+
+คำสั่งนี้ compile WinForms options app และฝัง skin, Lua/PowerShell scripts, state template
+รวมถึง story sprites ทั้งหมดลงใน `ClaudeUsageWidget.exe`
 
 ## เปิดเป็น browser dashboard (ทางเลือก)
 

@@ -21,6 +21,7 @@ internal static class Program
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
+            Run("build script packages the complete widget executable", WidgetBuild);
             Console.WriteLine($"PASS {passed} reminder engine tests");
             return 0;
         }
@@ -304,6 +305,43 @@ internal static class Program
         finally
         {
             if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private static void WidgetBuild()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string scriptPath = Path.Combine(root, "Build-Widget.ps1");
+        if (!File.Exists(scriptPath)) throw new FileNotFoundException("The widget build script is missing.", scriptPath);
+        string outputPath = Path.Combine(Path.GetTempPath(), "ClaudeUsageWidget-build-" + Guid.NewGuid().ToString("N") + ".exe");
+        try
+        {
+            System.Diagnostics.ProcessStartInfo start = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-ExecutionPolicy");
+            start.ArgumentList.Add("Bypass");
+            start.ArgumentList.Add("-File");
+            start.ArgumentList.Add(scriptPath);
+            start.ArgumentList.Add("-OutputPath");
+            start.ArgumentList.Add(outputPath);
+            using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("PowerShell did not start.");
+            string stdout = process.StandardOutput.ReadToEnd();
+            string stderr = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            if (process.ExitCode != 0) throw new InvalidOperationException("Widget build failed:\n" + stdout + "\n" + stderr);
+            True(File.Exists(outputPath), "build output exists");
+            True(new FileInfo(outputPath).Length > 10_000_000, "story images are embedded in build output");
+        }
+        finally
+        {
+            if (File.Exists(outputPath)) File.Delete(outputPath);
         }
     }
 
