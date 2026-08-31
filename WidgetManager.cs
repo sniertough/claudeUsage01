@@ -69,6 +69,8 @@ internal static class WidgetManager
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
         Extract("reminder-state.inc", Path.Combine(ResourceRoot, "reminder-state.inc"), false);
+        Extract("NotoSansThai-Variable.ttf", Path.Combine(ResourceRoot, "Fonts", "NotoSansThai-Variable.ttf"), true);
+        Extract("OFL-NotoSansThai.txt", Path.Combine(ResourceRoot, "Fonts", "OFL-NotoSansThai.txt"), true);
         WidgetSettingsStore.EnsureDefaults(Path.Combine(ResourceRoot, "settings.inc"));
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);

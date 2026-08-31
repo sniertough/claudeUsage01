@@ -30,6 +30,8 @@ $resourceFiles = @(
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\usage.inc'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\settings.inc'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\reminder-state.inc'),
+  (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Fonts\NotoSansThai-Variable.ttf'),
+  (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Fonts\OFL-NotoSansThai.txt'),
   (Join-Path $root 'claude-usage.ps1'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Images\capy-sprite.png')
 )

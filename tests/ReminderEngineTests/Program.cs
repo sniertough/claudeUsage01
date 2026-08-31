@@ -206,7 +206,9 @@ internal static class Program
                   ['#ReminderLanguage#'] = 'th',
                   ['#FocusDurationMinutes#'] = '60',
                   ['#MascotCenterX#'] = '286',
-                  ['#MascotReminderX#'] = '28'
+                  ['#MascotReminderX#'] = '28',
+                  ['#MascotCenterY#'] = '100',
+                  ['#MascotReminderY#'] = '8'
                 }
                 os.time = function() return NOW end
                 SKIN = {}
@@ -228,15 +230,19 @@ internal static class Program
 
             Table commands = rainmeter.Globals.Get("commands").Table;
             True(ContainsCommand(commands, "!ShowMeterGroup", "Reminder"), "due reminder is shown");
-            True(ContainsCommand(commands, "!SetOption", "MeterReminderTitle", "Text", "พักสายตา"), "Thai eye reminder copy");
+            True(ContainsCommand(commands, "!SetOption", "MeterReminderTitle", "Text", "พักตากันสักนิด"), "Thai eye reminder headline motivates action");
+            True(ContainsCommand(commands, "!SetOption", "MeterReminderBody", "Text", "มองไกล ๆ ปล่อยไหล่ แล้วหายใจลึก ๆ สักครู่"), "Thai eye reminder gives a clear action");
+            True(ContainsCommand(commands, "!SetOption", "MeterReminderTitle", "FontColor", "125,211,252,255"), "eye reminder uses a calming blue headline");
             True(!ContainsCommand(commands, "!CommandMeasure", "MeasureUpdate", "Run"), "reminder does not refresh usage");
             True(ContainsCommand(commands, "!SetOption", "MeterMascot", "X", "28"), "mascot slides left for a reminder");
+            True(ContainsCommand(commands, "!SetOption", "MeterMascot", "Y", "8"), "mascot slides up into the expanded reminder");
 
             rainmeter.DoString("commands = {}");
             rainmeter.Call(rainmeter.Globals.Get("CompleteReminder"));
             for (int index = 0; index < 10; index++) rainmeter.Call(rainmeter.Globals.Get("Update"));
             commands = rainmeter.Globals.Get("commands").Table;
             True(ContainsCommand(commands, "!SetOption", "MeterMascot", "X", "286"), "mascot returns to center after the reminder");
+            True(ContainsCommand(commands, "!SetOption", "MeterMascot", "Y", "100"), "mascot returns to its idle height after the reminder");
         }
         finally
         {
@@ -250,7 +256,7 @@ internal static class Program
         byte[] bytes = File.ReadAllBytes(path);
         True(bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE, "Rainmeter 4.5 detects the Lua script as Unicode");
         string text = System.Text.Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        True(text.Contains("พักสายตา", StringComparison.Ordinal), "Unicode script preserves Thai reminder copy");
+        True(text.Contains("พักตากันสักนิด", StringComparison.Ordinal), "Unicode script preserves Thai reminder copy");
     }
 
     private static void ReminderMessageLayout()
@@ -262,14 +268,17 @@ internal static class Program
             .ToDictionary(pair => pair.Key, pair => double.Parse(pair.Value), StringComparer.OrdinalIgnoreCase);
 
         (double bubbleX, double bubbleY, double bubbleWidth, double bubbleHeight) = ShapeBounds(ini["MeterReminderBubble"], variables);
-        (double mascotX, _, double mascotWidth, _) = MeterBounds(ini["MeterMascot"], variables);
+        (double mascotX, double mascotY, double mascotWidth, double mascotHeight) = MeterBounds(ini["MeterMascot"], variables);
         double cardX = variables["CardX"];
         double cardY = variables["CardY"];
         double cardRight = cardX + variables["CardWidth"];
 
         True(mascotX == 286, "mascot stays centered while idle");
+        True(mascotY == 100, "idle mascot keeps the original screen height");
         True(bubbleX >= 28 + mascotWidth + 8, "reminder bubble sits to the right of the shifted mascot");
         True(bubbleWidth >= 500, "reminder bubble uses the panel width beside the shifted mascot");
+        True(bubbleHeight >= 190, "reminder bubble uses the empty space above the widget");
+        True(8 >= bubbleY && 8 + mascotHeight <= bubbleY + bubbleHeight, "shifted mascot fills the expanded reminder height");
         True(bubbleX + bubbleWidth <= cardRight, "reminder bubble stays inside the widget width");
         True(bubbleY + bubbleHeight < cardY, "reminder bubble does not cover the usage card");
 
@@ -284,11 +293,12 @@ internal static class Program
             True(y >= bubbleY && y + height <= bubbleY + bubbleHeight, name + " stays inside the bubble vertically");
         }
 
-        True(NumberOption(ini["MeterReminderTitle"], "FontSize") >= 18, "reminder title font is readable");
-        True(NumberOption(ini["MeterReminderBody"], "FontSize") >= 15, "reminder body font is readable");
-        True(NumberOption(ini["MeterReminderCountdown"], "FontSize") >= 14, "reminder countdown font is readable");
+        Equal("Noto Sans Thai", ini["MeterReminderTitle"]["FontFace"], "reminder title uses the bundled Thai font");
+        True(NumberOption(ini["MeterReminderTitle"], "FontSize") >= 30, "reminder title is visually prominent");
+        True(NumberOption(ini["MeterReminderBody"], "FontSize") >= 19, "reminder body is readable at a glance");
+        True(NumberOption(ini["MeterReminderCountdown"], "FontSize") >= 18, "reminder countdown is readable at a glance");
         foreach (string name in new[] { "MeterReminderDone", "MeterReminderSnooze", "MeterReminderFocusButton", "MeterReminderFocus" })
-            True(NumberOption(ini[name], "FontSize") >= 12, name + " font is readable");
+            True(NumberOption(ini[name], "FontSize") >= 15, name + " font is readable");
     }
 
     private static Dictionary<string, Dictionary<string, string>> ReadIni(string path)
@@ -536,6 +546,8 @@ internal static class Program
                 "ClaudeUsageWidget.Resources.reminder-engine.lua",
                 "ClaudeUsageWidget.Resources.reminder-state.inc",
                 "ClaudeUsageWidget.Resources.settings.inc",
+                "ClaudeUsageWidget.Resources.NotoSansThai-Variable.ttf",
+                "ClaudeUsageWidget.Resources.OFL-NotoSansThai.txt",
                 "ClaudeUsageWidget.Resources.01-capy-music.png",
                 "ClaudeUsageWidget.Resources.16-dragon-fox-sleep.png"
             };
