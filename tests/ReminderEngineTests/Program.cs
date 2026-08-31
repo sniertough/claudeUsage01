@@ -204,7 +204,9 @@ internal static class Program
                   ['#EyeBreakSeconds#'] = '20',
                   ['#StretchIntervalMinutes#'] = '60',
                   ['#ReminderLanguage#'] = 'th',
-                  ['#FocusDurationMinutes#'] = '60'
+                  ['#FocusDurationMinutes#'] = '60',
+                  ['#MascotCenterX#'] = '286',
+                  ['#MascotReminderX#'] = '28'
                 }
                 os.time = function() return NOW end
                 SKIN = {}
@@ -228,6 +230,13 @@ internal static class Program
             True(ContainsCommand(commands, "!ShowMeterGroup", "Reminder"), "due reminder is shown");
             True(ContainsCommand(commands, "!SetOption", "MeterReminderTitle", "Text", "พักสายตา"), "Thai eye reminder copy");
             True(!ContainsCommand(commands, "!CommandMeasure", "MeasureUpdate", "Run"), "reminder does not refresh usage");
+            True(ContainsCommand(commands, "!SetOption", "MeterMascot", "X", "28"), "mascot slides left for a reminder");
+
+            rainmeter.DoString("commands = {}");
+            rainmeter.Call(rainmeter.Globals.Get("CompleteReminder"));
+            for (int index = 0; index < 10; index++) rainmeter.Call(rainmeter.Globals.Get("Update"));
+            commands = rainmeter.Globals.Get("commands").Table;
+            True(ContainsCommand(commands, "!SetOption", "MeterMascot", "X", "286"), "mascot returns to center after the reminder");
         }
         finally
         {
@@ -258,7 +267,9 @@ internal static class Program
         double cardY = variables["CardY"];
         double cardRight = cardX + variables["CardWidth"];
 
-        True(bubbleX >= mascotX + mascotWidth + 8, "reminder bubble sits to the right of the mascot");
+        True(mascotX == 286, "mascot stays centered while idle");
+        True(bubbleX >= 28 + mascotWidth + 8, "reminder bubble sits to the right of the shifted mascot");
+        True(bubbleWidth >= 500, "reminder bubble uses the panel width beside the shifted mascot");
         True(bubbleX + bubbleWidth <= cardRight, "reminder bubble stays inside the widget width");
         True(bubbleY + bubbleHeight < cardY, "reminder bubble does not cover the usage card");
 
@@ -273,11 +284,11 @@ internal static class Program
             True(y >= bubbleY && y + height <= bubbleY + bubbleHeight, name + " stays inside the bubble vertically");
         }
 
-        True(NumberOption(ini["MeterReminderTitle"], "FontSize") >= 13, "reminder title font is readable");
-        True(NumberOption(ini["MeterReminderBody"], "FontSize") >= 10, "reminder body font is readable");
-        True(NumberOption(ini["MeterReminderCountdown"], "FontSize") >= 11, "reminder countdown font is readable");
+        True(NumberOption(ini["MeterReminderTitle"], "FontSize") >= 18, "reminder title font is readable");
+        True(NumberOption(ini["MeterReminderBody"], "FontSize") >= 15, "reminder body font is readable");
+        True(NumberOption(ini["MeterReminderCountdown"], "FontSize") >= 14, "reminder countdown font is readable");
         foreach (string name in new[] { "MeterReminderDone", "MeterReminderSnooze", "MeterReminderFocusButton", "MeterReminderFocus" })
-            True(NumberOption(ini[name], "FontSize") >= 9, name + " font is readable");
+            True(NumberOption(ini[name], "FontSize") >= 12, name + " font is readable");
     }
 
     private static Dictionary<string, Dictionary<string, string>> ReadIni(string path)
