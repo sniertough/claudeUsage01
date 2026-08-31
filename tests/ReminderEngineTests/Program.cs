@@ -1,5 +1,6 @@
 using MoonSharp.Interpreter;
 using System.Reflection.Metadata;
+using System.Data;
 
 internal static class Program
 {
@@ -21,6 +22,7 @@ internal static class Program
             Run("serialized state round-trips without changing values", SerializationRoundTrip);
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
             Run("Rainmeter 4.5 Lua adapter uses UTF-16LE Unicode encoding", RainmeterLuaEncoding);
+            Run("reminder message is readable beside the mascot and stays inside its bubble", ReminderMessageLayout);
             Run("tomorrow focus ignores the current daylight-saving hint", TomorrowFocusClearsDstHint);
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
@@ -240,6 +242,100 @@ internal static class Program
         True(bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE, "Rainmeter 4.5 detects the Lua script as Unicode");
         string text = System.Text.Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
         True(text.Contains("พักสายตา", StringComparison.Ordinal), "Unicode script preserves Thai reminder copy");
+    }
+
+    private static void ReminderMessageLayout()
+    {
+        string path = Path.Combine(Directory.GetCurrentDirectory(), "Rainmeter", "ClaudeUsage", "ClaudeUsage.ini");
+        Dictionary<string, Dictionary<string, string>> ini = ReadIni(path);
+        Dictionary<string, double> variables = ini["Variables"]
+            .Where(pair => double.TryParse(pair.Value, out _))
+            .ToDictionary(pair => pair.Key, pair => double.Parse(pair.Value), StringComparer.OrdinalIgnoreCase);
+
+        (double bubbleX, double bubbleY, double bubbleWidth, double bubbleHeight) = ShapeBounds(ini["MeterReminderBubble"], variables);
+        (double mascotX, _, double mascotWidth, _) = MeterBounds(ini["MeterMascot"], variables);
+        double cardX = variables["CardX"];
+        double cardY = variables["CardY"];
+        double cardRight = cardX + variables["CardWidth"];
+
+        True(bubbleX >= mascotX + mascotWidth + 8, "reminder bubble sits to the right of the mascot");
+        True(bubbleX + bubbleWidth <= cardRight, "reminder bubble stays inside the widget width");
+        True(bubbleY + bubbleHeight < cardY, "reminder bubble does not cover the usage card");
+
+        string[] messageMeters = {
+            "MeterReminderTitle", "MeterReminderBody", "MeterReminderCountdown",
+            "MeterReminderDone", "MeterReminderSnooze", "MeterReminderFocusButton", "MeterReminderFocus"
+        };
+        foreach (string name in messageMeters)
+        {
+            (double x, double y, double width, double height) = MeterBounds(ini[name], variables);
+            True(x >= bubbleX && x + width <= bubbleX + bubbleWidth, name + " stays inside the bubble horizontally");
+            True(y >= bubbleY && y + height <= bubbleY + bubbleHeight, name + " stays inside the bubble vertically");
+        }
+
+        True(NumberOption(ini["MeterReminderTitle"], "FontSize") >= 13, "reminder title font is readable");
+        True(NumberOption(ini["MeterReminderBody"], "FontSize") >= 10, "reminder body font is readable");
+        True(NumberOption(ini["MeterReminderCountdown"], "FontSize") >= 11, "reminder countdown font is readable");
+        foreach (string name in new[] { "MeterReminderDone", "MeterReminderSnooze", "MeterReminderFocusButton", "MeterReminderFocus" })
+            True(NumberOption(ini[name], "FontSize") >= 9, name + " font is readable");
+    }
+
+    private static Dictionary<string, Dictionary<string, string>> ReadIni(string path)
+    {
+        Dictionary<string, Dictionary<string, string>> result = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> current = null;
+        foreach (string rawLine in File.ReadLines(path))
+        {
+            string line = rawLine.Trim();
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                current = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                result[line[1..^1]] = current;
+                continue;
+            }
+            int separator = line.IndexOf('=');
+            if (current != null && separator > 0)
+                current[line[..separator].Trim()] = line[(separator + 1)..].Trim();
+        }
+        return result;
+    }
+
+    private static (double X, double Y, double Width, double Height) ShapeBounds(
+        Dictionary<string, string> section, Dictionary<string, double> variables)
+    {
+        double x = Evaluate(section["X"], variables);
+        double y = Evaluate(section["Y"], variables);
+        string[] rectangle = section["Shape"].Split('|')[0].Trim().Split(',');
+        double width = double.Parse(rectangle[2]);
+        double height = double.Parse(rectangle[3]);
+        return (x, y, width, height);
+    }
+
+    private static (double X, double Y, double Width, double Height) MeterBounds(
+        Dictionary<string, string> section, Dictionary<string, double> variables)
+    {
+        double x = Evaluate(section["X"], variables);
+        double y = Evaluate(section["Y"], variables);
+        double width = NumberOption(section, "W");
+        double height = NumberOption(section, "H");
+        string alignment = section.GetValueOrDefault("StringAlign", string.Empty);
+        if (alignment.StartsWith("Center", StringComparison.OrdinalIgnoreCase)) x -= width / 2;
+        else if (alignment.StartsWith("Right", StringComparison.OrdinalIgnoreCase)) x -= width;
+        if (alignment.EndsWith("Center", StringComparison.OrdinalIgnoreCase)) y -= height / 2;
+        else if (alignment.EndsWith("Bottom", StringComparison.OrdinalIgnoreCase)) y -= height;
+        return (x, y, width, height);
+    }
+
+    private static double NumberOption(Dictionary<string, string> section, string name)
+    {
+        return section.TryGetValue(name, out string value) ? double.Parse(value) : 0;
+    }
+
+    private static double Evaluate(string expression, Dictionary<string, double> variables)
+    {
+        foreach ((string name, double value) in variables)
+            expression = expression.Replace("#" + name + "#", value.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase);
+        return Convert.ToDouble(new DataTable().Compute(expression, string.Empty), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static bool ContainsCommand(Table commands, params string[] expected)
