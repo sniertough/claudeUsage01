@@ -45,6 +45,7 @@ $settingDefaults = [ordered]@{
   EyeIntervalMinutes = '20'
   EyeBreakSeconds = '20'
   StretchIntervalMinutes = '60'
+  IdleResetMinutes = '10'
   ReminderLanguage = 'th'
   FocusDurationMinutes = '60'
 }

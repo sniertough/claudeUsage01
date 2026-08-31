@@ -69,8 +69,10 @@ internal static class WidgetManager
         Extract("usage.inc", Path.Combine(ResourceRoot, "usage.inc"), false);
         Extract("settings.inc", Path.Combine(ResourceRoot, "settings.inc"), false);
         Extract("reminder-state.inc", Path.Combine(ResourceRoot, "reminder-state.inc"), false);
-        Extract("NotoSansThai-Variable.ttf", Path.Combine(ResourceRoot, "Fonts", "NotoSansThai-Variable.ttf"), true);
-        Extract("OFL-NotoSansThai.txt", Path.Combine(ResourceRoot, "Fonts", "OFL-NotoSansThai.txt"), true);
+        // Rainmeter keeps the loaded local font open while the skin is active.
+        // The bundled font is versioned with the app, so an existing copy is safe to reuse.
+        Extract("NotoSansThai-Variable.ttf", Path.Combine(ResourceRoot, "Fonts", "NotoSansThai-Variable.ttf"), false);
+        Extract("OFL-NotoSansThai.txt", Path.Combine(ResourceRoot, "Fonts", "OFL-NotoSansThai.txt"), false);
         WidgetSettingsStore.EnsureDefaults(Path.Combine(ResourceRoot, "settings.inc"));
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
@@ -202,6 +204,7 @@ internal static class WidgetManager
         private readonly ComboBox eyeInterval = DropDown();
         private readonly ComboBox eyeDuration = DropDown();
         private readonly ComboBox stretchInterval = DropDown();
+        private readonly ComboBox idleReset = DropDown();
         private readonly ComboBox language = DropDown();
         private readonly ComboBox focusDuration = DropDown();
         private readonly CheckBox startup = CheckBoxOf("Open this widget automatically when I sign in");
@@ -248,6 +251,7 @@ internal static class WidgetManager
                     EyeIntervalMinutes = ((IntChoice)eyeInterval.SelectedItem).Value,
                     EyeBreakSeconds = ((IntChoice)eyeDuration.SelectedItem).Value,
                     StretchIntervalMinutes = ((IntChoice)stretchInterval.SelectedItem).Value,
+                    IdleResetMinutes = ((IntChoice)idleReset.SelectedItem).Value,
                     ReminderLanguage = ((LanguageChoice)language.SelectedItem).Code,
                     FocusDurationMinutes = ((IntChoice)focusDuration.SelectedItem).Value
                 };
@@ -319,15 +323,22 @@ internal static class WidgetManager
             language.Items.Add(new LanguageChoice("English", "en"));
             SelectLanguage(loaded.ReminderLanguage);
 
-            Label focusLabel = PageLabel(page, "Focus button duration", 20, 202, 200, FontStyle.Bold);
+            Label focusLabel = PageLabel(page, "Focus button duration", 20, 202, 185, FontStyle.Bold);
             focusDuration.Location = new Point(20, 226);
-            focusDuration.Size = new Size(390, 28);
-            AddChoices(focusDuration, new IntChoice("30 minutes", 30), new IntChoice("1 hour", 60), new IntChoice("2 hours", 120), new IntChoice("Until tomorrow morning at 8:00 AM", -1));
+            focusDuration.Size = new Size(185, 28);
+            AddChoices(focusDuration, new IntChoice("30 minutes", 30), new IntChoice("1 hour", 60), new IntChoice("2 hours", 120), new IntChoice("Tomorrow at 8:00 AM", -1));
             SelectInt(focusDuration, loaded.FocusDurationMinutes);
 
-            Label hint = PageLabel(page, "Done, Snooze 5m, and Focus appear in the bubble beside the mascot.", 20, 272, 405, FontStyle.Regular);
+            Label idleLabel = PageLabel(page, "Reset after no input", 225, 202, 185, FontStyle.Bold);
+            idleReset.Location = new Point(225, 226);
+            idleReset.Size = new Size(185, 28);
+            AddChoices(idleReset, new IntChoice("Off", 0), new IntChoice("5 minutes", 5), new IntChoice("10 minutes", 10), new IntChoice("15 minutes", 15), new IntChoice("30 minutes", 30));
+            SelectInt(idleReset, loaded.IdleResetMinutes);
+
+            Label hint = PageLabel(page, "After you return, both reminder clocks start fresh instead of firing immediately.", 20, 272, 405, FontStyle.Regular);
+            hint.Size = new Size(405, 40);
             hint.ForeColor = Color.FromArgb(177, 188, 216);
-            page.Controls.AddRange(new Control[] { remindersEnabled, eyeLabel, eyeInterval, durationLabel, eyeDuration, movementLabel, stretchInterval, languageLabel, language, focusLabel, focusDuration, hint });
+            page.Controls.AddRange(new Control[] { remindersEnabled, eyeLabel, eyeInterval, durationLabel, eyeDuration, movementLabel, stretchInterval, languageLabel, language, focusLabel, focusDuration, idleLabel, idleReset, hint });
         }
 
         private void BuildAutomationTab(TabPage page)

@@ -14,6 +14,7 @@ internal sealed class WidgetSettingsData
     internal int EyeIntervalMinutes { get; set; }
     internal int EyeBreakSeconds { get; set; }
     internal int StretchIntervalMinutes { get; set; }
+    internal int IdleResetMinutes { get; set; }
     internal string ReminderLanguage { get; set; }
     internal int FocusDurationMinutes { get; set; }
 
@@ -25,6 +26,7 @@ internal sealed class WidgetSettingsData
         EyeIntervalMinutes = 20;
         EyeBreakSeconds = 20;
         StretchIntervalMinutes = 60;
+        IdleResetMinutes = 10;
         ReminderLanguage = "th";
         FocusDurationMinutes = 60;
     }
@@ -84,6 +86,7 @@ internal static class WidgetSettingsStore
         result.EyeIntervalMinutes = ReadInt(values, "EyeIntervalMinutes", result.EyeIntervalMinutes, 1);
         result.EyeBreakSeconds = ReadInt(values, "EyeBreakSeconds", result.EyeBreakSeconds, 1);
         result.StretchIntervalMinutes = ReadInt(values, "StretchIntervalMinutes", result.StretchIntervalMinutes, 1);
+        result.IdleResetMinutes = ReadInt(values, "IdleResetMinutes", result.IdleResetMinutes, 0);
         result.FocusDurationMinutes = ReadInt(values, "FocusDurationMinutes", result.FocusDurationMinutes, -1);
         string language;
         if (values.TryGetValue("ReminderLanguage", out language) && string.Equals(language, "en", StringComparison.OrdinalIgnoreCase))
@@ -111,6 +114,7 @@ internal static class WidgetSettingsStore
         Append(output, "EyeIntervalMinutes", Math.Max(1, value.EyeIntervalMinutes));
         Append(output, "EyeBreakSeconds", Math.Max(1, value.EyeBreakSeconds));
         Append(output, "StretchIntervalMinutes", Math.Max(1, value.StretchIntervalMinutes));
+        Append(output, "IdleResetMinutes", Math.Max(0, value.IdleResetMinutes));
         output.Append("ReminderLanguage=").AppendLine(language);
         Append(output, "FocusDurationMinutes", Math.Max(-1, value.FocusDurationMinutes));
         return output.ToString();

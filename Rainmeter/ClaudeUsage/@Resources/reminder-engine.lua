@@ -114,6 +114,13 @@ function M.action(config, state, now, name, seconds)
     clearActive(state)
   elseif name == 'cancel_focus' then
     resetSchedule(config, state, now)
+  elseif name == 'away' then
+    clearActive(state)
+  elseif name == 'return' then
+    local scheduleFrom = math.max(now, state.focusUntil)
+    state.nextEyeAt = scheduleFrom + configNumber(config, 'eyeIntervalSeconds', 1200, 1)
+    state.nextStretchAt = scheduleFrom + configNumber(config, 'stretchIntervalSeconds', 3600, 1)
+    clearActive(state)
   end
 
   state.lastSeenAt = now

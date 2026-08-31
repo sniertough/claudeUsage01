@@ -19,8 +19,10 @@ internal static class Program
             Run("snooze moves both overlapping reminders", SnoozeOverlap);
             Run("focus pauses reminders and resumes with fresh intervals", FocusMode);
             Run("long downtime resets schedules without catch-up spam", LongDowntime);
+            Run("returning after idle starts fresh reminder clocks", IdleReturnResetsSchedule);
             Run("serialized state round-trips without changing values", SerializationRoundTrip);
             Run("Rainmeter adapter shows a due reminder without refreshing usage", RainmeterReminderPresentation);
+            Run("Rainmeter adapter suppresses reminders while away and resets them on return", RainmeterIdleReset);
             Run("Rainmeter 4.5 Lua adapter uses UTF-16LE Unicode encoding", RainmeterLuaEncoding);
             Run("reminder message is readable beside the mascot and stays inside its bubble", ReminderMessageLayout);
             Run("tomorrow focus ignores the current daylight-saving hint", TomorrowFocusClearsDstHint);
@@ -164,6 +166,20 @@ internal static class Program
         Equal(5600, Number(state, "nextStretchAt"), "fresh stretch schedule");
     }
 
+    private static void IdleReturnResetsSchedule()
+    {
+        Table state = NewState(1000);
+        state["activeType"] = DynValue.NewString("stretch");
+        state["activeUntil"] = DynValue.NewNumber(0);
+        state = Action(state, 1600, "away", 0);
+        Equal("", Text(state, "activeType"), "away clears a visible reminder");
+
+        state = Action(state, 2000, "return", 0);
+        Equal(3200, Number(state, "nextEyeAt"), "fresh eye clock after return");
+        Equal(5600, Number(state, "nextStretchAt"), "fresh stretch clock after return");
+        Equal("", Text(state, "activeType"), "return does not show a reminder immediately");
+    }
+
     private static void SerializationRoundTrip()
     {
         Table state = NewState(1000);
@@ -243,6 +259,80 @@ internal static class Program
             commands = rainmeter.Globals.Get("commands").Table;
             True(ContainsCommand(commands, "!SetOption", "MeterMascot", "X", "286"), "mascot returns to center after the reminder");
             True(ContainsCommand(commands, "!SetOption", "MeterMascot", "Y", "100"), "mascot returns to its idle height after the reminder");
+        }
+        finally
+        {
+            Directory.Delete(temporary, true);
+        }
+    }
+
+    private static void RainmeterIdleReset()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string resources = Path.Combine(root, "Rainmeter", "ClaudeUsage", "@Resources");
+        string temporary = Path.Combine(Path.GetTempPath(), "ClaudeUsageIdleTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            File.Copy(Path.Combine(resources, "reminder-engine.lua"), Path.Combine(temporary, "reminder-engine.lua"));
+            File.WriteAllText(Path.Combine(temporary, "usage.inc"), string.Empty);
+            File.WriteAllText(Path.Combine(temporary, "reminder-state.inc"), "nextEyeAt=1000\nnextStretchAt=5000\nfocusUntil=0\nactiveType=\nactiveUntil=0\nlastSeenAt=999\n");
+
+            Script rainmeter = new Script(CoreModules.Preset_Complete);
+            string luaRoot = temporary.Replace('\\', '/').Replace("'", "\\'") + "/";
+            rainmeter.DoString($$"""
+                RESOURCE_ROOT = '{{luaRoot}}'
+                NOW = 1000
+                IDLE_SECONDS = 600
+                commands = {}
+                local variables = {
+                  ['#AnimationDelay#'] = '500',
+                  ['#UsageRefreshSeconds#'] = '30',
+                  ['#BreakRemindersEnabled#'] = '1',
+                  ['#EyeIntervalMinutes#'] = '20',
+                  ['#EyeBreakSeconds#'] = '20',
+                  ['#StretchIntervalMinutes#'] = '60',
+                  ['#IdleResetMinutes#'] = '10',
+                  ['#ReminderLanguage#'] = 'th',
+                  ['#FocusDurationMinutes#'] = '60',
+                  ['#MascotCenterX#'] = '286',
+                  ['#MascotReminderX#'] = '28',
+                  ['#MascotCenterY#'] = '100',
+                  ['#MascotReminderY#'] = '8'
+                }
+                os.time = function() return NOW end
+                idleMeasure = {}
+                function idleMeasure:GetValue() return IDLE_SECONDS end
+                SKIN = {}
+                function SKIN:ReplaceVariables(value)
+                  if variables[value] then return variables[value] end
+                  if string.sub(value, 1, 3) == '#@#' then
+                    return RESOURCE_ROOT .. string.gsub(string.sub(value, 4), '\\', '/')
+                  end
+                  return value
+                end
+                function SKIN:GetMeasure(name)
+                  if name == 'MeasureIdle' then return idleMeasure end
+                  return nil
+                end
+                function SKIN:Bang(...)
+                  table.insert(commands, {...})
+                end
+                """);
+            rainmeter.DoFile(Path.Combine(resources, "animation.lua"));
+            rainmeter.Call(rainmeter.Globals.Get("Initialize"));
+
+            string awayState = File.ReadAllText(Path.Combine(temporary, "reminder-state.inc"));
+            True(awayState.Contains("activeType=\n", StringComparison.Ordinal), "away state clears any due reminder");
+
+            rainmeter.DoString("commands = {}; NOW = 1001; IDLE_SECONDS = 0");
+            rainmeter.Call(rainmeter.Globals.Get("Update"));
+            string returnedState = File.ReadAllText(Path.Combine(temporary, "reminder-state.inc"));
+            True(returnedState.Contains("nextEyeAt=2201", StringComparison.Ordinal), "return starts a fresh eye clock");
+            True(returnedState.Contains("nextStretchAt=4601", StringComparison.Ordinal), "return starts a fresh movement clock");
+            True(returnedState.Contains("activeType=\n", StringComparison.Ordinal), "return does not show an immediate reminder");
+            Table commands = rainmeter.Globals.Get("commands").Table;
+            True(!ContainsCommand(commands, "!ShowMeterGroup", "Reminder"), "return keeps reminder bubble hidden");
         }
         finally
         {
@@ -443,6 +533,7 @@ internal static class Program
             Equal(20, value.EyeIntervalMinutes, "eye interval default");
             Equal(20, value.EyeBreakSeconds, "eye duration default");
             Equal(60, value.StretchIntervalMinutes, "movement interval default");
+            Equal(10, value.IdleResetMinutes, "idle reset default");
             Equal("th", value.ReminderLanguage, "language default");
             Equal(60, value.FocusDurationMinutes, "focus duration default");
         }
@@ -467,6 +558,7 @@ internal static class Program
                 EyeIntervalMinutes = 30,
                 EyeBreakSeconds = 60,
                 StretchIntervalMinutes = 90,
+                IdleResetMinutes = 15,
                 ReminderLanguage = "en",
                 FocusDurationMinutes = -1
             };
@@ -480,6 +572,7 @@ internal static class Program
             Equal(expected.EyeIntervalMinutes, actual.EyeIntervalMinutes, "round-trip eye interval");
             Equal(expected.EyeBreakSeconds, actual.EyeBreakSeconds, "round-trip eye duration");
             Equal(expected.StretchIntervalMinutes, actual.StretchIntervalMinutes, "round-trip movement interval");
+            Equal(expected.IdleResetMinutes, actual.IdleResetMinutes, "round-trip idle reset");
             Equal(expected.ReminderLanguage, actual.ReminderLanguage, "round-trip language");
             Equal(expected.FocusDurationMinutes, actual.FocusDurationMinutes, "round-trip focus duration");
         }
@@ -501,6 +594,7 @@ internal static class Program
             WidgetSettingsData loaded = WidgetSettingsStore.Load(path);
             True(loaded.AutoStartSession, "existing final setting remains readable");
             True(loaded.BreakRemindersEnabled, "new reminder default is readable");
+            Equal(10, loaded.IdleResetMinutes, "idle reset default is readable");
         }
         finally
         {
@@ -599,6 +693,7 @@ internal static class Program
             True(installedSettings.Contains("AnimationDelay=300", StringComparison.Ordinal), "preserved animation setting");
             True(installedSettings.Contains("CustomSetting=keep", StringComparison.Ordinal), "preserved custom setting");
             True(installedSettings.Contains("BreakRemindersEnabled=1", StringComparison.Ordinal), "merged reminder default");
+            True(installedSettings.Contains("IdleResetMinutes=10", StringComparison.Ordinal), "merged idle reset default");
             Equal(state, File.ReadAllText(Path.Combine(resources, "reminder-state.inc")), "preserved reminder state");
             Equal(usage, File.ReadAllText(Path.Combine(resources, "usage.inc")), "preserved usage cache");
             True(File.Exists(Path.Combine(resources, "reminder-engine.lua")), "immutable reminder engine installed");
