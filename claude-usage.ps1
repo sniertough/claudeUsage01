@@ -17,6 +17,43 @@ function Get-EnvInt([string]$Name, [int]$Fallback) {
   return $Fallback
 }
 
+function Get-ClaudeCodeVersion {
+  if ($env:CLAUDE_USAGE_CLAUDE_VERSION -match '^\d+\.\d+\.\d+') { return $Matches[0] }
+
+  $versions = @()
+  $extensionRoot = Join-Path $HOME '.vscode\extensions'
+  if (Test-Path -LiteralPath $extensionRoot) {
+    foreach ($directory in @(Get-ChildItem -LiteralPath $extensionRoot -Directory -Filter 'anthropic.claude-code-*' -ErrorAction SilentlyContinue)) {
+      if ($directory.Name -match '^anthropic\.claude-code-(\d+\.\d+\.\d+)') { $versions += $Matches[1] }
+    }
+  }
+
+  try {
+    $command = Get-Command claude -ErrorAction Stop
+    $reported = [string](& $command.Source --version 2>$null)
+    if ($reported -match '(\d+\.\d+\.\d+)') { $versions += $Matches[1] }
+  } catch {}
+
+  if ($versions.Count -gt 0) {
+    return ($versions | Sort-Object { [version]$_ } -Descending | Select-Object -First 1)
+  }
+  return '2.1.204'
+}
+
+function Get-HttpStatusCode($ErrorRecord) {
+  try { return [int]$ErrorRecord.Exception.Response.StatusCode } catch { return 0 }
+}
+
+function Get-RetryAfterSeconds($ErrorRecord) {
+  try {
+    $response = $ErrorRecord.Exception.Response
+    $raw = [string]$response.Headers['Retry-After']
+    $seconds = 0
+    if ($raw -and [int]::TryParse($raw, [ref]$seconds)) { return [Math]::Max(0, $seconds) }
+  } catch {}
+  return 0
+}
+
 function Write-AtomicUtf8([string]$Path, [string]$Content) {
   $temporary = "$Path.$([Guid]::NewGuid().ToString('N')).tmp"
   try {
@@ -91,6 +128,17 @@ function Get-UsageRows($Data) {
   return $rows
 }
 
+function Read-StatusLineUsage([string]$Path, [int]$MaxAgeSeconds) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  try {
+    $age = ((Get-Date) - (Get-Item -LiteralPath $Path).LastWriteTime).TotalSeconds
+    if ($age -lt 0 -or $age -gt $MaxAgeSeconds) { return $null }
+    $source = Read-JsonFile $Path
+    if (-not $source -or (-not $source.five_hour -and -not $source.seven_day)) { return $null }
+    return $source
+  } catch { return $null }
+}
+
 function Get-PlanLabel($Credential) {
   $tier = [string]$Credential.rateLimitTier
   $subscription = [string]$Credential.subscriptionType
@@ -136,13 +184,29 @@ function Emit($Payload) {
 }
 
 $ttl = Get-EnvInt 'CU_TTL' 300
-$backoffSeconds = Get-EnvInt 'CU_BACKOFF' 900
+$backoffSeconds = Get-EnvInt 'CU_BACKOFF' 600
 $stateDir = if ($env:CLAUDE_USAGE_STATE_DIR) { $env:CLAUDE_USAGE_STATE_DIR } else { Join-Path $HOME '.claude-usage' }
 $cacheFile = Join-Path $stateDir 'usage-cache.json'
 $backoffFile = Join-Path $stateDir 'usage-backoff-until.txt'
+$statusLineFile = Join-Path $stateDir 'statusline-usage.json'
 New-Item -ItemType Directory -Path $stateDir -Force | Out-Null
 
 $cache = Read-JsonFile $cacheFile
+$credentialPath = Get-CredentialLocation
+$credentialJson = if ($credentialPath) { Read-JsonFile $credentialPath } else { $null }
+$credential = if ($credentialJson -and $credentialJson.claudeAiOauth) { $credentialJson.claudeAiOauth } else { $credentialJson }
+$token = if ($env:CLAUDE_USAGE_TOKEN) { $env:CLAUDE_USAGE_TOKEN } elseif ($credential) { [string]$credential.accessToken } else { '' }
+$plan = if ($credential) { Get-PlanLabel $credential } elseif ($cache._plan) { [string]$cache._plan } else { 'Claude' }
+
+$statusLineUsage = Read-StatusLineUsage $statusLineFile (Get-EnvInt 'CU_STATUS_TTL' 900)
+if ($statusLineUsage) {
+  $live = Add-Metadata $statusLineUsage 'live' $null $plan
+  Write-AtomicUtf8 $cacheFile ($live | ConvertTo-Json -Depth 100)
+  Remove-Item -LiteralPath $backoffFile -Force -ErrorAction SilentlyContinue
+  Emit $live
+  exit 0
+}
+
 if (-not $Force -and $cache -and (Test-Path -LiteralPath $cacheFile)) {
   $age = ((Get-Date) - (Get-Item -LiteralPath $cacheFile).LastWriteTime).TotalSeconds
   if ($age -ge 0 -and $age -lt $ttl) { Emit $cache; exit 0 }
@@ -156,12 +220,6 @@ if (Test-Path -LiteralPath $backoffFile) {
     exit 0
   }
 }
-
-$credentialPath = Get-CredentialLocation
-$credentialJson = if ($credentialPath) { Read-JsonFile $credentialPath } else { $null }
-$credential = if ($credentialJson -and $credentialJson.claudeAiOauth) { $credentialJson.claudeAiOauth } else { $credentialJson }
-$token = if ($env:CLAUDE_USAGE_TOKEN) { $env:CLAUDE_USAGE_TOKEN } elseif ($credential) { [string]$credential.accessToken } else { '' }
-$plan = if ($credential) { Get-PlanLabel $credential } else { 'Claude' }
 
 if (-not $token) {
   if ($cache) { Emit (Add-Metadata $cache 'stale' 'no_token' $cache._plan) } else { Emit ([ordered]@{ _status = 'error'; _error = 'no_token'; _rows = @() }) }
@@ -196,17 +254,30 @@ if ($credential -and $credential.refreshToken -and -not $env:CLAUDE_USAGE_TOKEN)
   }
 }
 
-$apiUrl = if ($env:CLAUDE_USAGE_API_URL) { $env:CLAUDE_USAGE_API_URL } else { 'https://api.anthropic.com/api/oauth/usage' }
+$apiUrl = if ($env:CLAUDE_USAGE_API_URL) { $env:CLAUDE_USAGE_API_URL } else { 'https://api.anthropic.com/api/oauth/usage?at_wall=1&skip_spend=1' }
+$claudeUserAgent = 'claude-code/' + (Get-ClaudeCodeVersion)
+$apiHeaders = @{
+  Authorization = "Bearer $token"
+  Accept = 'application/json'
+  'Content-Type' = 'application/json'
+  'User-Agent' = $claudeUserAgent
+  'anthropic-beta' = 'oauth-2025-04-20'
+}
 try {
-  $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers @{ Authorization = "Bearer $token"; Accept = 'application/json'; 'User-Agent' = 'claude-usage-dashboard/1.0' } -TimeoutSec 15
+  $response = Invoke-RestMethod -Method Get -Uri $apiUrl -Headers $apiHeaders -TimeoutSec 15
   if (-not $response -or (-not $response.limits -and -not $response.five_hour)) { throw 'The usage endpoint returned an unexpected response.' }
   Remove-Item -LiteralPath $backoffFile -Force -ErrorAction SilentlyContinue
   $live = Add-Metadata $response 'live' $null $plan
   Write-AtomicUtf8 $cacheFile ($live | ConvertTo-Json -Depth 100)
   Emit $live
 } catch {
-  $message = [string]$_.Exception.Message
+  $statusCode = Get-HttpStatusCode $_
+  $message = "$statusCode $([string]$_.Exception.Message)"
   $reason = if ($message -match '(429|Too Many Requests)') { 'rate_limit' } elseif ($message -match '(401|403|Unauthorized|Forbidden)') { 'auth' } else { 'network' }
-  if ($reason -eq 'rate_limit') { Write-AtomicUtf8 $backoffFile ([string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $backoffSeconds)) }
+  if ($reason -eq 'rate_limit') {
+    $retryAfter = Get-RetryAfterSeconds $_
+    $delay = if ($retryAfter -gt 0) { [Math]::Min(3600, [Math]::Max(60, $retryAfter)) } else { $backoffSeconds }
+    Write-AtomicUtf8 $backoffFile ([string]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $delay))
+  }
   if ($cache) { Emit (Add-Metadata $cache 'stale' $reason $cache._plan) } else { Emit ([ordered]@{ _status = 'error'; _error = $reason; _rows = @() }) }
 }

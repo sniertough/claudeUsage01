@@ -29,6 +29,8 @@ internal static class Program
             Run("legacy settings receive safe reminder defaults", LegacySettingsDefaults);
             Run("all widget settings survive save and load", SettingsRoundTrip);
             Run("settings defaults merge after a file without trailing newline", SettingsMergeWithoutTrailingNewline);
+            Run("Claude usage reader follows the current OAuth request contract", ClaudeUsageOAuthContract);
+            Run("Claude status-line bridge captures plan usage without an API call", ClaudeStatusLineBridge);
             Run("build script packages the complete widget executable", WidgetBuild);
             Run("PowerShell installer preserves mutable user files", InstallerPreservesMutableFiles);
             Run("build fails when a required story sheet is missing", BuildRejectsMissingStory);
@@ -638,6 +640,8 @@ internal static class Program
             HashSet<string> resources = metadata.ManifestResources.Select(handle => metadata.GetString(metadata.GetManifestResource(handle).Name)).ToHashSet(StringComparer.Ordinal);
             string[] required = {
                 "ClaudeUsageWidget.Resources.reminder-engine.lua",
+                "ClaudeUsageWidget.Resources.Capture-ClaudeUsageStatus.ps1",
+                "ClaudeUsageWidget.Resources.Ensure-ClaudeStatusLineBridge.ps1",
                 "ClaudeUsageWidget.Resources.reminder-state.inc",
                 "ClaudeUsageWidget.Resources.settings.inc",
                 "ClaudeUsageWidget.Resources.NotoSansThai-Variable.ttf",
@@ -650,6 +654,90 @@ internal static class Program
         finally
         {
             if (File.Exists(outputPath)) File.Delete(outputPath);
+        }
+    }
+
+    private static void ClaudeUsageOAuthContract()
+    {
+        string path = Path.Combine(Directory.GetCurrentDirectory(), "claude-usage.ps1");
+        string text = File.ReadAllText(path);
+        True(text.Contains("anthropic-beta", StringComparison.Ordinal), "OAuth beta header is sent");
+        True(text.Contains("oauth-2025-04-20", StringComparison.Ordinal), "current OAuth beta version is used");
+        True(text.Contains("at_wall=1&skip_spend=1", StringComparison.Ordinal), "current usage endpoint parameters are used");
+        True(text.Contains("Get-ClaudeCodeVersion", StringComparison.Ordinal), "installed Claude Code version is detected");
+        True(text.Contains("Retry-After", StringComparison.Ordinal), "server retry guidance is honored");
+    }
+
+    private static void ClaudeStatusLineBridge()
+    {
+        string root = Directory.GetCurrentDirectory();
+        string resources = Path.Combine(root, "Rainmeter", "ClaudeUsage", "@Resources");
+        string temporary = Path.Combine(Path.GetTempPath(), "ClaudeUsageStatusLineTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temporary);
+        try
+        {
+            string output = Path.Combine(temporary, "statusline-usage.json");
+            System.Diagnostics.ProcessStartInfo capture = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            capture.ArgumentList.Add("-NoProfile");
+            capture.ArgumentList.Add("-ExecutionPolicy");
+            capture.ArgumentList.Add("Bypass");
+            capture.ArgumentList.Add("-File");
+            capture.ArgumentList.Add(Path.Combine(resources, "Capture-ClaudeUsageStatus.ps1"));
+            capture.ArgumentList.Add("-OutputPath");
+            capture.ArgumentList.Add(output);
+            using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(capture) ?? throw new InvalidOperationException("PowerShell did not start."))
+            {
+                process.StandardInput.Write("{\"rate_limits\":{\"five_hour\":{\"used_percentage\":37.5,\"resets_at\":2000000000},\"seven_day\":{\"used_percentage\":62,\"resets_at\":2000100000}}}");
+                process.StandardInput.Close();
+                string stderr = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                if (process.ExitCode != 0) throw new InvalidOperationException("Status-line capture failed: " + stderr);
+            }
+            string captured = File.ReadAllText(output);
+            True(captured.Contains("\"utilization\":37.5", StringComparison.Ordinal), "five-hour usage is captured");
+            True(captured.Contains("\"utilization\":62", StringComparison.Ordinal), "weekly usage is captured");
+
+            string settings = Path.Combine(temporary, "settings.json");
+            File.WriteAllText(settings, "{\"model\":\"opus\"}");
+            System.Diagnostics.ProcessStartInfo ensure = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            ensure.ArgumentList.Add("-NoProfile");
+            ensure.ArgumentList.Add("-ExecutionPolicy");
+            ensure.ArgumentList.Add("Bypass");
+            ensure.ArgumentList.Add("-File");
+            ensure.ArgumentList.Add(Path.Combine(resources, "Ensure-ClaudeStatusLineBridge.ps1"));
+            ensure.ArgumentList.Add("-CaptureScript");
+            ensure.ArgumentList.Add(Path.Combine(resources, "Capture-ClaudeUsageStatus.ps1"));
+            ensure.ArgumentList.Add("-SettingsPath");
+            ensure.ArgumentList.Add(settings);
+            using (System.Diagnostics.Process process = System.Diagnostics.Process.Start(ensure) ?? throw new InvalidOperationException("PowerShell did not start."))
+            {
+                string stderr = process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                if (process.ExitCode != 0) throw new InvalidOperationException("Status-line setup failed: " + stderr);
+            }
+            string configured = File.ReadAllText(settings);
+            using System.Text.Json.JsonDocument configuredJson = System.Text.Json.JsonDocument.Parse(configured);
+            True(configuredJson.RootElement.GetProperty("model").GetString() == "opus", "existing Claude setting is preserved");
+            True(configuredJson.RootElement.GetProperty("statusLine").GetProperty("command").GetString()?.Contains("Capture-ClaudeUsageStatus.ps1", StringComparison.Ordinal) == true, "status-line bridge is configured");
+        }
+        finally
+        {
+            Directory.Delete(temporary, true);
         }
     }
 

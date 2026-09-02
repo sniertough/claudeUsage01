@@ -63,6 +63,8 @@ internal static class WidgetManager
         Extract("ClaudeUsage.ini", Path.Combine(SkinRoot, IniName), true);
         Extract("Export-RainmeterUsage.ps1", Path.Combine(ResourceRoot, "Export-RainmeterUsage.ps1"), true);
         Extract("AutoTriggerMonitor.ps1", Path.Combine(ResourceRoot, "AutoTriggerMonitor.ps1"), true);
+        Extract("Capture-ClaudeUsageStatus.ps1", Path.Combine(ResourceRoot, "Capture-ClaudeUsageStatus.ps1"), true);
+        Extract("Ensure-ClaudeStatusLineBridge.ps1", Path.Combine(ResourceRoot, "Ensure-ClaudeStatusLineBridge.ps1"), true);
         Extract("codex-usage.ps1", Path.Combine(ResourceRoot, "codex-usage.ps1"), true);
         Extract("animation.lua", Path.Combine(ResourceRoot, "animation.lua"), true);
         Extract("reminder-engine.lua", Path.Combine(ResourceRoot, "reminder-engine.lua"), true);
@@ -75,6 +77,7 @@ internal static class WidgetManager
         Extract("OFL-NotoSansThai.txt", Path.Combine(ResourceRoot, "Fonts", "OFL-NotoSansThai.txt"), false);
         WidgetSettingsStore.EnsureDefaults(Path.Combine(ResourceRoot, "settings.inc"));
         Extract("claude-usage.ps1", Path.Combine(ResourceRoot, "claude-usage.ps1"), true);
+        EnsureClaudeStatusLineBridge();
         Extract("capy-sprite.png", Path.Combine(ResourceRoot, "Images", "capy-sprite.png"), false);
         string[] storyImages = new string[]
         {
@@ -95,6 +98,24 @@ internal static class WidgetManager
 
         RefreshRainmeter(rainmeter);
         return true;
+    }
+
+    private static void EnsureClaudeStatusLineBridge()
+    {
+        try
+        {
+            string installer = Path.Combine(ResourceRoot, "Ensure-ClaudeStatusLineBridge.ps1");
+            string capture = Path.Combine(ResourceRoot, "Capture-ClaudeUsageStatus.ps1");
+            if (!File.Exists(installer) || !File.Exists(capture)) return;
+            string powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
+            if (!File.Exists(powershell)) powershell = "powershell.exe";
+            string arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + installer + "\" -CaptureScript \"" + capture + "\"";
+            using (Process process = Process.Start(new ProcessStartInfo(powershell, arguments) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden }))
+            {
+                if (process != null) process.WaitForExit(5000);
+            }
+        }
+        catch { }
     }
 
     private static string FindRainmeter()

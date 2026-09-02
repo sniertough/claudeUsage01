@@ -24,6 +24,8 @@ $resourceFiles = @(
   (Join-Path $root 'Rainmeter\ClaudeUsage\ClaudeUsage.ini'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Export-RainmeterUsage.ps1'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\AutoTriggerMonitor.ps1'),
+  (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Capture-ClaudeUsageStatus.ps1'),
+  (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Ensure-ClaudeStatusLineBridge.ps1'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\codex-usage.ps1'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\animation.lua'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\reminder-engine.lua'),
