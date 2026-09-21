@@ -9,6 +9,8 @@ internal sealed class WidgetSettingsData
     internal int AnimationDelay { get; set; }
     internal int UsageRefreshSeconds { get; set; }
     internal bool PinOnTop { get; set; }
+    internal bool KeySwapEnabled { get; set; }
+    internal bool DisableWindowsAltShift { get; set; }
     internal bool AutoStartSession { get; set; }
     internal bool BreakRemindersEnabled { get; set; }
     internal int EyeIntervalMinutes { get; set; }
@@ -81,6 +83,8 @@ internal static class WidgetSettingsStore
         result.AnimationDelay = ReadInt(values, "AnimationDelay", result.AnimationDelay, 100);
         result.UsageRefreshSeconds = ReadInt(values, "UsageRefreshSeconds", result.UsageRefreshSeconds, 30);
         result.PinOnTop = ReadInt(values, "WindowZPosition", 0, -2) == 2;
+        result.KeySwapEnabled = ReadInt(values, "KeySwapEnabled", 0, 0) == 1;
+        result.DisableWindowsAltShift = ReadInt(values, "DisableWindowsAltShift", 0, 0) == 1;
         result.AutoStartSession = ReadInt(values, "AutoStartSession", 0, 0) == 1;
         result.BreakRemindersEnabled = ReadInt(values, "BreakRemindersEnabled", 1, 0) == 1;
         result.EyeIntervalMinutes = ReadInt(values, "EyeIntervalMinutes", result.EyeIntervalMinutes, 1);
@@ -109,6 +113,8 @@ internal static class WidgetSettingsStore
         Append(output, "AnimationDelay", Math.Max(100, value.AnimationDelay));
         Append(output, "UsageRefreshSeconds", Math.Max(30, value.UsageRefreshSeconds));
         Append(output, "WindowZPosition", value.PinOnTop ? 2 : 0);
+        Append(output, "KeySwapEnabled", value.KeySwapEnabled ? 1 : 0);
+        Append(output, "DisableWindowsAltShift", value.DisableWindowsAltShift ? 1 : 0);
         Append(output, "AutoStartSession", value.AutoStartSession ? 1 : 0);
         Append(output, "BreakRemindersEnabled", value.BreakRemindersEnabled ? 1 : 0);
         Append(output, "EyeIntervalMinutes", Math.Max(1, value.EyeIntervalMinutes));

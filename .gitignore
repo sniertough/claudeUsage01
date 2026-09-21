@@ -9,3 +9,11 @@ obj/
 
 # Local isolated development worktrees
 .worktrees/
+
+# KeySwap development artifacts
+__pycache__/
+*.pyc
+KeySwap/build/
+KeySwap/dist/
+KeySwap/*.spec
+KeySwap/*.log

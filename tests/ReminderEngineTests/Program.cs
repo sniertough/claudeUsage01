@@ -555,6 +555,8 @@ internal static class Program
                 AnimationDelay = 125,
                 UsageRefreshSeconds = 300,
                 PinOnTop = true,
+                KeySwapEnabled = true,
+                DisableWindowsAltShift = true,
                 AutoStartSession = true,
                 BreakRemindersEnabled = false,
                 EyeIntervalMinutes = 30,
@@ -569,6 +571,8 @@ internal static class Program
             Equal(expected.AnimationDelay, actual.AnimationDelay, "round-trip animation delay");
             Equal(expected.UsageRefreshSeconds, actual.UsageRefreshSeconds, "round-trip refresh interval");
             Equal(expected.PinOnTop, actual.PinOnTop, "round-trip pin on top");
+            Equal(expected.KeySwapEnabled, actual.KeySwapEnabled, "round-trip KeySwap");
+            Equal(expected.DisableWindowsAltShift, actual.DisableWindowsAltShift, "round-trip Windows shortcut");
             Equal(expected.AutoStartSession, actual.AutoStartSession, "round-trip reset auto-start");
             Equal(expected.BreakRemindersEnabled, actual.BreakRemindersEnabled, "round-trip reminder enabled");
             Equal(expected.EyeIntervalMinutes, actual.EyeIntervalMinutes, "round-trip eye interval");
@@ -799,7 +803,7 @@ internal static class Program
         Directory.CreateDirectory(temporary);
         try
         {
-            foreach (string name in new[] { "WidgetManager.cs", "WidgetSettings.cs", "claude-usage.ps1" })
+            foreach (string name in new[] { "WidgetManager.cs", "WidgetSettings.cs", "KeyboardIntegration.cs", "claude-usage.ps1" })
                 File.Copy(Path.Combine(root, name), Path.Combine(temporary, name));
             CopyDirectory(Path.Combine(root, "Rainmeter"), Path.Combine(temporary, "Rainmeter"), "16-dragon-fox-sleep.png");
             string outputPath = Path.Combine(temporary, "missing-story.exe");

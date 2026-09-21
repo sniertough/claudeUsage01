@@ -198,7 +198,26 @@ $credential = if ($credentialJson -and $credentialJson.claudeAiOauth) { $credent
 $token = if ($env:CLAUDE_USAGE_TOKEN) { $env:CLAUDE_USAGE_TOKEN } elseif ($credential) { [string]$credential.accessToken } else { '' }
 $plan = if ($credential) { Get-PlanLabel $credential } elseif ($cache._plan) { [string]$cache._plan } else { 'Claude' }
 
+# Scope cached usage and retry state to the signed-in credential. Store only a
+# one-way fingerprint, never the credential itself. Refresh-token rotation also
+# invalidates the cache conservatively.
+$identityFile = Join-Path $stateDir 'credential-fingerprint.txt'
+if ($token) {
+  $identityValue = if ($credential.refreshToken -and -not $env:CLAUDE_USAGE_TOKEN) { [string]$credential.refreshToken } else { $token }
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { $fingerprint = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identityValue))).Replace('-', '') } finally { $sha.Dispose() }
+  $previous = if (Test-Path -LiteralPath $identityFile) { (Get-Content -LiteralPath $identityFile -Raw).Trim() } else { '' }
+  if ($previous -ne $fingerprint) {
+    $cache = $null
+    foreach ($oldFile in @($cacheFile, $backoffFile, $statusLineFile)) {
+      Remove-Item -LiteralPath $oldFile -Force -ErrorAction SilentlyContinue
+    }
+    Write-AtomicUtf8 $identityFile $fingerprint
+  }
+}
+
 $statusLineUsage = Read-StatusLineUsage $statusLineFile (Get-EnvInt 'CU_STATUS_TTL' 900)
+if ($statusLineUsage -and $credentialPath -and (Get-Item -LiteralPath $statusLineFile).LastWriteTimeUtc -lt (Get-Item -LiteralPath $credentialPath).LastWriteTimeUtc) { $statusLineUsage = $null }
 if ($statusLineUsage) {
   $live = Add-Metadata $statusLineUsage 'live' $null $plan
   Write-AtomicUtf8 $cacheFile ($live | ConvertTo-Json -Depth 100)

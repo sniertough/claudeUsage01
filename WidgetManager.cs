@@ -22,6 +22,7 @@ internal static class WidgetManager
         {
             EnsureInstalled(false);
             StartAutoTriggerMonitor();
+            KeyboardIntegration.Apply(ResourceRoot, LoadSettings());
             return;
         }
 
@@ -60,6 +61,7 @@ internal static class WidgetManager
         }
 
         Directory.CreateDirectory(ResourceRoot);
+        Extract("smart_layout.exe", Path.Combine(ResourceRoot, "smart_layout.exe"), false);
         Extract("ClaudeUsage.ini", Path.Combine(SkinRoot, IniName), true);
         Extract("Export-RainmeterUsage.ps1", Path.Combine(ResourceRoot, "Export-RainmeterUsage.ps1"), true);
         Extract("AutoTriggerMonitor.ps1", Path.Combine(ResourceRoot, "AutoTriggerMonitor.ps1"), true);
@@ -162,6 +164,7 @@ internal static class WidgetManager
         if (!EnsureInstalled(true)) return;
         WidgetSettingsStore.Save(Path.Combine(ResourceRoot, "settings.inc"), settings);
         SetStartup(startup);
+        KeyboardIntegration.Apply(ResourceRoot, settings);
         if (settings.AutoStartSession) StartAutoTriggerMonitor();
         string rainmeter = FindRainmeter();
         if (rainmeter != null) RefreshRainmeter(rainmeter);
@@ -232,6 +235,8 @@ internal static class WidgetManager
         private readonly CheckBox pinOnTop = CheckBoxOf("Pin widget above other windows");
         private readonly CheckBox autoStartSession = CheckBoxOf("After a 5-hour reset, start a tiny Claude Code session (uses quota)");
         private readonly CheckBox remindersEnabled = CheckBoxOf("Enable gentle break reminders inside the widget");
+        private readonly CheckBox keySwap = CheckBoxOf("Enable KeySwap (Thai / English keyboard helper)");
+        private readonly CheckBox disableAltShift = CheckBoxOf("Disable Windows Alt+Shift while KeySwap is enabled");
         private readonly WidgetSettingsData loaded;
 
         internal OptionsForm()
@@ -258,6 +263,17 @@ internal static class WidgetManager
             BuildReminderTab(reminderTab);
             BuildAutomationTab(automationTab);
             tabs.TabPages.AddRange(new TabPage[] { widgetTab, reminderTab, automationTab });
+            TabPage keyboardTab = Tab("Keyboard");
+            keySwap.Location = new Point(20, 24);
+            keySwap.Checked = loaded.KeySwapEnabled;
+            disableAltShift.Location = new Point(20, 64);
+            disableAltShift.Checked = loaded.DisableWindowsAltShift;
+            disableAltShift.Enabled = keySwap.Checked;
+            keySwap.CheckedChanged += delegate { disableAltShift.Enabled = keySwap.Checked; };
+            Label keyboardHelp = PageLabel(keyboardTab, "Left Alt + Left Shift: switch Thai / English\n\nCtrl+F10: smart text correction\nCtrl+Shift+F10: force English keys to Thai\nCtrl+Alt+F10: force Thai keys to English\n\nSave applies changes immediately. Starts with the widget.\nTurning KeySwap off restores the Windows shortcut.\nWin+Space remains available.", 20, 112, 410, FontStyle.Regular);
+            keyboardHelp.Size = new Size(410, 195);
+            keyboardTab.Controls.AddRange(new Control[] { keySwap, disableAltShift, keyboardHelp });
+            tabs.TabPages.Add(keyboardTab);
 
             Button save = ButtonOf("Save and open", 352, 452, 126, true);
             save.Click += delegate
@@ -267,6 +283,8 @@ internal static class WidgetManager
                     AnimationDelay = ((SpeedChoice)speed.SelectedItem).Delay,
                     UsageRefreshSeconds = ((RefreshChoice)refresh.SelectedItem).Seconds,
                     PinOnTop = pinOnTop.Checked,
+                    KeySwapEnabled = keySwap.Checked,
+                    DisableWindowsAltShift = disableAltShift.Checked,
                     AutoStartSession = autoStartSession.Checked,
                     BreakRemindersEnabled = remindersEnabled.Checked,
                     EyeIntervalMinutes = ((IntChoice)eyeInterval.SelectedItem).Value,
@@ -276,8 +294,8 @@ internal static class WidgetManager
                     ReminderLanguage = ((LanguageChoice)language.SelectedItem).Code,
                     FocusDurationMinutes = ((IntChoice)focusDuration.SelectedItem).Value
                 };
-                SaveSettings(value, startup.Checked);
-                Close();
+                try { SaveSettings(value, startup.Checked); Close(); }
+                catch (Exception error) { MessageBox.Show(error.Message, "Could not apply settings", MessageBoxButtons.OK, MessageBoxIcon.Error); }
             };
             Button cancel = ButtonOf("Close", 256, 452, 84, false);
             cancel.Click += delegate { Close(); };

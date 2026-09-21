@@ -19,8 +19,10 @@ if (-not $compiler) { throw 'The .NET Framework C# compiler was not found.' }
 $sources = @(
   (Join-Path $root 'WidgetManager.cs'),
   (Join-Path $root 'WidgetSettings.cs')
+  (Join-Path $root 'KeyboardIntegration.cs')
 )
 $resourceFiles = @(
+  (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\smart_layout.exe'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\ClaudeUsage.ini'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\Export-RainmeterUsage.ps1'),
   (Join-Path $root 'Rainmeter\ClaudeUsage\@Resources\AutoTriggerMonitor.ps1'),
