@@ -17,7 +17,17 @@ class SmartLayoutTests(unittest.TestCase):
                       (first, False), (second, False)]
             outcomes = [chord.feed(*event) for event in events]
             self.assertEqual(sum(trigger for _, trigger in outcomes), 1)
-            self.assertEqual(outcomes[-1], (True, True))
+            self.assertEqual(outcomes[-1], (False, True))
+
+    def test_intellij_ctrl_alt_shift_shortcuts_pass_through(self):
+        for prefix in ([(0xA2, True), (0xA4, True), (0xA0, True)],
+                       [(0xA4, True), (0xA0, True), (0xA2, True)]):
+            for key in (0x46, 0x4B):  # F: fetch, K: pull
+                chord = LeftChord()
+                events = prefix + [(key, True), (key, False),
+                                   (0xA0, False), (0xA4, False), (0xA2, False)]
+                outcomes = [chord.feed(*event) for event in events]
+                self.assertFalse(any(swallow or trigger for swallow, trigger in outcomes))
 
     def test_other_shortcut_does_not_switch(self):
         chord = LeftChord()

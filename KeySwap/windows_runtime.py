@@ -33,34 +33,33 @@ class LeftChord:
     """Recognize a bare left Alt/Shift chord once, when both keys are released."""
     def __init__(self):
         self.down = set()
-        self.suppressed = set()
+        self.other_down = set()
         self.armed = False
         self.dirty = False
 
     def feed(self, key, down):
         trigger = False
-        swallow = key in self.suppressed
         if key not in (0xA0, 0xA4):
             if down:
+                self.other_down.add(key)
                 self.dirty = True
                 self.armed = False
+            else:
+                self.other_down.discard(key)
             return False, False
         if down:
             if not self.down:
-                self.dirty = False
+                self.dirty = bool(self.other_down)
             fresh = key not in self.down
             self.down.add(key)
             if fresh and len(self.down) == 2 and not self.dirty:
                 self.armed = True
-                self.suppressed.add(key)
-                swallow = True
         else:
             self.down.discard(key)
-            self.suppressed.discard(key)
             if not self.down:
                 trigger = self.armed
                 self.armed = False
-        return swallow, trigger
+        return False, trigger
 
 
 def set_startup(enabled):
